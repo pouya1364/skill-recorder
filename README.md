@@ -2,6 +2,10 @@
 
 Find the workflows you keep repeating in Claude Code and turn them into skills.
 
+![Demo: "what do I keep repeating" finds a repeated staging deploy, drafts deploy-staging/SKILL.md, and lints it 100/100](docs/demo.gif)
+
+<sub>Rendered from skill-recorder's real output on the synthetic test fixtures (`docs/make_demo.py`).</sub>
+
 This repository holds two things:
 
 | Path | What | Published as |
