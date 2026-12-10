@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+plugin/evals/results/
+build/
+dist/
+*.egg-info/

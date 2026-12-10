@@ -1,0 +1,57 @@
+# skill-recorder
+
+Find the workflows you keep repeating in Claude Code and turn them into skills.
+
+This repository holds two things:
+
+| Path | What | Published as |
+|---|---|---|
+| `plugin/` | The Claude Code plugin: skill, references, evals, icon. Markdown and JSON only. | Claude plugin directory, and this repo's marketplace |
+| `src/skill_recorder/` | The Python package the skill runs: transcript miner, SKILL.md linter, secret redaction. Stdlib only. | PyPI: `skill-recorder` |
+
+**Using the plugin:** see [plugin/README.md](plugin/README.md) for install,
+privacy and usage.
+
+## Command line
+
+```
+uvx --from skill-recorder==0.1.3 skill-recorder mine [--all] [--since 60d] [--min-count 3] [--top 10] [--session latest]
+uvx --from skill-recorder==0.1.3 skill-recorder lint path/to/SKILL.md [--json] [--min-score 80]
+```
+
+`mine` reads `~/.claude/projects/` locally and prints ranked candidates as
+JSON; it makes no network calls. Secrets are replaced with `[REDACTED]` in its
+output. `lint` scores a SKILL.md 0-100 and exits 1 below `--min-score` or on
+any secret.
+
+## Development
+
+```
+python3 -m unittest discover -s tests          # unit tests + release guards
+PYTHONPATH=src python3 -m skill_recorder lint plugin/skills/skill-recorder
+```
+
+`tests/test_package.py` fails if the versions in `pyproject.toml`,
+`src/skill_recorder/__init__.py`, `plugin/.claude-plugin/plugin.json` and every
+`skill-recorder==` pin under `plugin/` disagree, or if `plugin/` gains a file
+type the plugin directory rejects (code, `#!` files, package manifests).
+
+Behaviour evals (`plugin/evals/`) check that the skill triggers on "what do I
+keep repeating" and "turn this into a skill", stays quiet on unrelated and
+near-miss requests, and drafts a complete skill. Each run uses an empty
+temporary home directory. They call the model and cost credits:
+
+```
+claude plugin eval plugin --runs 1
+```
+
+## Release
+
+1. Bump the version in all four places (the guard test lists them).
+2. Tests pass; build and upload the package to PyPI.
+3. Tag `vX.Y.Z` and push; in the plugin directory, check for new commits.
+
+The plugin pins an exact package version, so publish to PyPI before pushing a
+plugin version that points at it.
+
+MIT licensed.

@@ -1,0 +1,85 @@
+"""Release guards: versions agree, the plugin folder stays directory-safe, the CLI dispatches."""
+import contextlib
+import io
+import json
+import os
+import re
+import sys
+import unittest
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+PLUGIN = os.path.join(ROOT, "plugin")
+sys.path.insert(0, os.path.join(ROOT, "src"))
+import skill_recorder  # noqa: E402
+from skill_recorder import cli  # noqa: E402
+
+
+def read(*parts):
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as fh:
+        return fh.read()
+
+
+class VersionTest(unittest.TestCase):
+    def test_versions_agree(self):
+        v = skill_recorder.__version__
+        self.assertEqual(re.search(r'^version = "([^"]+)"', read("pyproject.toml"), re.M).group(1), v)
+        self.assertEqual(json.loads(read("plugin", ".claude-plugin", "plugin.json"))["version"], v)
+        pins = set()
+        for d, _, files in os.walk(PLUGIN):
+            for f in files:
+                if f.endswith(".md"):
+                    with open(os.path.join(d, f), encoding="utf-8") as fh:
+                        pins |= set(re.findall(r"skill-recorder==([\w.]+)", fh.read()))
+        self.assertEqual(pins, {v}, "every uvx/pipx pin in plugin/ must match the package version")
+
+
+class DirectorySafeTest(unittest.TestCase):
+    """The plugin directory only accepts text-like files from unverified publishers."""
+
+    ALLOWED = {".md", ".json", ".yaml", ".yml", ".png", ".txt"}
+
+    def test_plugin_folder_has_no_code_or_package_files(self):
+        bad = []
+        for d, dirs, files in os.walk(PLUGIN):
+            dirs[:] = [x for x in dirs if x not in ("results", "__pycache__")]
+            for f in files:
+                p = os.path.join(d, f)
+                rel = os.path.relpath(p, PLUGIN)
+                if f == ".DS_Store":
+                    continue
+                with open(p, "rb") as fh:
+                    head = fh.read(2)
+                if os.path.splitext(f)[1] not in self.ALLOWED or head == b"#!" or \
+                        f in ("pyproject.toml", "requirements.txt", "package.json", "CLAUDE.md", "AGENTS.md"):
+                    bad.append(rel)
+        self.assertEqual(bad, [])
+
+    def test_plugin_text_runs_no_plugin_files(self):
+        for d, _, files in os.walk(PLUGIN):
+            for f in files:
+                if f.endswith(".md"):
+                    with open(os.path.join(d, f), encoding="utf-8") as fh:
+                        text = fh.read()
+                    self.assertNotRegex(text, r"python3?\s+\S+\.py", os.path.join(d, f))
+
+
+class CliTest(unittest.TestCase):
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(list(argv))
+        return code, out.getvalue() + err.getvalue()
+
+    def test_version_and_usage(self):
+        self.assertEqual(self.run_cli("--version"), (0, "skill-recorder %s\n" % skill_recorder.__version__))
+        self.assertEqual(self.run_cli()[0], 2)
+        self.assertEqual(self.run_cli("--help")[0], 0)
+
+    def test_lint_dispatch(self):
+        code, out = self.run_cli("lint", os.path.join(PLUGIN, "skills", "skill-recorder"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("100/100 PASS", out)
+
+
+if __name__ == "__main__":
+    unittest.main()
