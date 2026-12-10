@@ -9,7 +9,7 @@ This repository holds two things:
 | `plugin/` | The Claude Code plugin: skill, references, evals, icon. Markdown and JSON only. | Claude plugin directory, and this repo's marketplace |
 | `src/skill_recorder/` | The Python package the skill runs: transcript miner, SKILL.md linter, secret redaction. Stdlib only. | PyPI: `skill-recorder` |
 
-**Using the plugin:** see [plugin/README.md](plugin/README.md) for install,
+**Using the plugin:** see [plugin/README.md](https://github.com/pouya1364/skill-recorder/blob/main/plugin/README.md) for install,
 privacy and usage.
 
 ## Command line
