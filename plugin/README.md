@@ -19,6 +19,8 @@ cache. If you use pipx instead, the skill can run
 
 ## What it runs, reads and sends
 
+Full details: [Privacy](PRIVACY.md).
+
 - **Runs**: `skill-recorder mine` (lists repeated workflows as JSON) and
   `skill-recorder lint` (scores a SKILL.md draft), both through `uvx`. The
   package uses only the Python standard library.

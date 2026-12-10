@@ -9,5 +9,12 @@
   "homepage": "https://github.com/pouya1364/skill-recorder",
   "repository": "https://github.com/pouya1364/skill-recorder",
   "license": "MIT",
-  "keywords": ["skills", "workflow", "transcripts", "automation", "lint"]
+  "keywords": [
+    "skills",
+    "workflow",
+    "transcripts",
+    "automation",
+    "lint"
+  ],
+  "privacyPolicyUrl": "https://github.com/pouya1364/skill-recorder/blob/main/plugin/PRIVACY.md"
 }
