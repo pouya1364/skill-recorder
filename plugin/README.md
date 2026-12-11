@@ -9,24 +9,20 @@ Say **"what do I keep repeating"** or **"turn this into a skill"** in Claude Cod
 
 ## Requirements
 
-[uv](https://docs.astral.sh/uv/getting-started/installation/) (for `uvx`). The
-skill runs the open-source
-[`skill-recorder`](https://github.com/pouya1364/skill-recorder) Python package
-at a pinned version: `uvx --from skill-recorder==0.1.4 skill-recorder ...`.
-The first run fetches that package from PyPI; after that it runs from uv's
-cache.
+uv. The skill runs the open-source `skill-recorder` Python package at a
+pinned version through uv. Setup steps are on the project homepage.
 
 ## What it runs, reads and sends
 
 Full details: [Privacy](PRIVACY.md).
 
 - **Runs**: `skill-recorder mine` (lists repeated workflows as JSON) and
-  `skill-recorder lint` (scores a SKILL.md draft), both through `uvx`. The
+  `skill-recorder lint` (scores a SKILL.md draft), both through uv. The
   package uses only the Python standard library.
 - **Reads**: your local Claude Code transcripts, by default
   only for the project you are in and the last 60 days.
-- **Sends**: nothing. The package makes no network calls; the only download is
-  uv fetching the pinned package itself. Transcript text never leaves your machine.
+- **Sends**: nothing. The package makes no network calls; the only network
+  access is uv fetching the pinned package itself. Transcript text never leaves your machine.
 - **Writes**: nothing until you approve the exact draft. Then one
   `SKILL.md` in your personal skills folder or your project's skills folder.
 - **Sensitive values**: anything that looks sensitive is replaced
@@ -77,12 +73,4 @@ only after you approve.
 - The lint checks structure, not quality. A draft can score 100 and still need
   your edits.
 
-## Install outside the directory
-
-From GitHub: `/plugin marketplace add pouya1364/skill-recorder`, then
-`/plugin install skill-recorder@skill-recorder`. In the VS Code extension,
-run `claude plugin marketplace add pouya1364/skill-recorder` and
-`claude plugin install skill-recorder@skill-recorder` in a terminal, then start
-a new conversation.
-
-MIT licensed. Source and issues: https://github.com/pouya1364/skill-recorder
+MIT licensed. Source, setup and issues: the project homepage.

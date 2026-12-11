@@ -1,13 +1,12 @@
 {
   "name": "skill-recorder",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Mines your local Claude Code sessions for workflows you repeat and drafts linted skills from them. Local only.",
   "author": {
     "name": "pouya1364",
     "url": "https://github.com/pouya1364"
   },
   "homepage": "https://github.com/pouya1364/skill-recorder",
-  "repository": "https://github.com/pouya1364/skill-recorder",
   "license": "MIT",
   "keywords": [
     "skills",

@@ -18,7 +18,7 @@ description: <What it does in one sentence, naming the tool/project.> Use when t
 
 1. <First step. Exact command from commands_seen, with the varying parts
    turned into placeholders:>
-   `<command from commands_seen, e.g. the deploy script with <env>>`
+   `<command from commands_seen, e.g. the deploy script with <target>>`
 2. <...>
 3. <How to check it worked: the command or file to look at, and what success looks like.>
 
@@ -52,8 +52,8 @@ Output: <...>
   Never copy a value shown as `[REDACTED]`; write a `<placeholder>` instead.
 - **Examples**: two or three real prompt/result pairs. Redacted.
 - **Failure modes**: from errors seen in the sessions when available; else the
-  obvious ones (missing tool, login failure, wrong directory).
-- **Length**: body under 150 lines. Anything longer (API tables, long
+  obvious ones (missing tool, access denied, wrong directory).
+- **Length**: body under 150 lines. Anything longer (reference tables, long
   checklists) goes in `references/<topic>.md`, linked from the step that
   needs it.
 - **Name**: verb-noun, kebab-case, no project-agnostic names like `helper`.

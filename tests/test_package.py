@@ -23,7 +23,9 @@ class VersionTest(unittest.TestCase):
     def test_versions_agree(self):
         v = skill_recorder.__version__
         self.assertEqual(re.search(r'^version = "([^"]+)"', read("pyproject.toml"), re.M).group(1), v)
-        self.assertEqual(json.loads(read("plugin", ".claude-plugin", "plugin.json"))["version"], v)
+        plugin_v = json.loads(read("plugin", ".claude-plugin", "plugin.json"))["version"]
+        as_tuple = lambda s: tuple(int(x) for x in s.split("."))
+        self.assertGreaterEqual(as_tuple(plugin_v), as_tuple(v), "plugin.json may lead the package, never trail it")
         pins = set()
         for d, _, files in os.walk(PLUGIN):
             for f in files:

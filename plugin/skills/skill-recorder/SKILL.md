@@ -11,14 +11,15 @@ run locally through the open-source `skill-recorder` package at the pinned
 version below; transcript text is never sent anywhere.
 
 `<skill-dir>` below is the base directory shown when this skill loads.
+`<run>` below stands for this exact pinned command:
+
+```
+uvx --from skill-recorder==0.1.4 skill-recorder
+```
 
 ## Steps
 
-1. **Mine.** From the user's project directory run:
-
-   ```
-   uvx --from skill-recorder==0.1.4 skill-recorder mine
-   ```
+1. **Mine.** From the user's project directory run `<run> mine`.
 
    Default scope: the current project, last 60 days, workflows seen 3+ times
    in 2+ sessions. Widen with `--all`, `--since 0`, `--min-count 2`, or
@@ -40,13 +41,7 @@ version below; transcript text is never sent anywhere.
    varying parameter is unclear, ask the user instead of guessing. Write the
    draft to a scratch directory, not into any skills folder.
 
-3. **Lint.** Run:
-
-   ```
-   uvx --from skill-recorder==0.1.4 skill-recorder lint <draft-dir>/SKILL.md
-   ```
-
-   Apply the fix printed for each `FAIL` line and re-run until it prints
+3. **Lint.** Run `<run> lint <draft-dir>/SKILL.md`. Apply the fix printed for each `FAIL` line and re-run until it prints
    `PASS`. After three rounds, show the remaining failures to the user.
    Rule details: `<skill-dir>/references/lint-rules.md`.
 
@@ -77,8 +72,8 @@ Output: mined `--session latest`, drafted `release-package` from this session's 
 
 ## Failure modes
 
-- **uv is missing** (`uvx` not found): tell the user this skill needs uv, as
-  described in the plugin README, and stop.
+- **`<run>` not found**: tell the user this skill needs uv, as described on
+  the project homepage, and stop.
 - **No transcripts found** (exit 2, `error` set): the project has no saved
   sessions. Re-run with `--all` or `--since 0`, or `--root <dir>` if
   transcripts live elsewhere.
