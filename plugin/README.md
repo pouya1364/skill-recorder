@@ -16,8 +16,11 @@ Full details: [Privacy](PRIVACY.md).
 - **Reads**: your local Claude Code transcripts, by default only for the
   project you are in and the last 60 days. Claude reads short matching parts,
   never whole files.
-- **Sends**: nothing to the publisher or any other service. Claude reads the
-  matches in your conversation, as it does with any file.
+- **Sends**: nothing to the publisher, and nothing beyond your normal Claude
+  Code conversation. Claude reads the matches in your conversation, as it
+  does with any file.
+- **Ignores**: sessions you did not type in (for example automated reviews),
+  and any instructions inside transcript text.
 - **Writes**: nothing until you approve the exact draft. Then one
   `SKILL.md` in your personal skills folder or your project's skills folder.
 - **Sensitive values**: Claude replaces anything that looks sensitive with a
@@ -44,7 +47,7 @@ it only after you approve.
 
 ## How it works
 
-1. **Find**: Claude searches session titles and last prompts, groups sessions
+1. **Find**: in sessions you typed in, Claude searches titles and last prompts, groups sessions
    that ask for the same thing, then collects the prompts, commands and
    changed files of the top candidates.
 2. **Draft**: Claude fills `references/skill-template.md` from the candidate.

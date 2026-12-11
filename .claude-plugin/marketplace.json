@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "skill-recorder",
-      "description": "Mines your local Claude Code sessions for workflows you repeat and drafts linted skills from them.",
+      "description": "Finds workflows you repeat in your Claude Code sessions and drafts linted skills from them.",
       "source": "./plugin",
       "category": "productivity"
     }

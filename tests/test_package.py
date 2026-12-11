@@ -51,7 +51,7 @@ class DirectorySafeTest(unittest.TestCase):
                     continue
                 with open(p, "rb") as fh:
                     head = fh.read(2)
-                if os.path.splitext(f)[1] not in self.ALLOWED or head == b"#!" or \
+                if (os.path.splitext(f)[1] not in self.ALLOWED and f != "LICENSE") or head == b"#!" or \
                         f in ("pyproject.toml", "requirements.txt", "package.json", "CLAUDE.md", "AGENTS.md"):
                     bad.append(rel)
         self.assertEqual(bad, [])

@@ -14,8 +14,8 @@ emails and code.
 
 Claude searches the transcripts and reads short matching parts of them in
 your conversation, the same way it reads any file you work on in Claude Code.
-Nothing goes to the publisher or any other service, and the skill runs no
-package or script.
+Nothing goes to the publisher, and nothing leaves your computer beyond your
+normal Claude Code conversation. The skill runs no package or script.
 
 ## What it writes
 
