@@ -1,6 +1,6 @@
 """Lint a SKILL.md: score 0-100 with a one-line fix per failed rule. Exit 1 below --min-score.
 
-Rules and weights are documented in references/lint-rules.md. Stdlib only.
+Rules and weights are documented in plugin/skills/skill-recorder/references/lint-rules.md. Stdlib only.
 """
 import argparse
 import json

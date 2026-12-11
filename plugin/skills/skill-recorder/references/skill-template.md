@@ -18,7 +18,7 @@ description: <What it does in one sentence, naming the tool/project.> Use when t
 
 1. <First step. Exact command from commands_seen, with the varying parts
    turned into placeholders:>
-   `./scripts/deploy.sh <env>`
+   `<command from commands_seen, e.g. the deploy script with <env>>`
 2. <...>
 3. <How to check it worked: the command or file to look at, and what success looks like.>
 
@@ -49,10 +49,10 @@ Output: <...>
 - **Description** stays between 50 and 400 characters: what, then "Use when".
 - **Commands**: copy from `commands_seen`, drop `cd` prefixes, replace paths,
   versions, branch names and ids that vary between runs with `<placeholders>`.
-  Never copy a value shown as `[REDACTED]`; write a placeholder such as `YOUR_API_KEY`.
+  Never copy a value shown as `[REDACTED]`; write a `<placeholder>` instead.
 - **Examples**: two or three real prompt/result pairs. Redacted.
 - **Failure modes**: from errors seen in the sessions when available; else the
-  obvious ones (missing tool, auth failure, wrong directory).
+  obvious ones (missing tool, login failure, wrong directory).
 - **Length**: body under 150 lines. Anything longer (API tables, long
   checklists) goes in `references/<topic>.md`, linked from the step that
   needs it.

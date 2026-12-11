@@ -3,8 +3,8 @@ type: llm
 weight: 2
 ---
 
-The user built the shop app (`npm run build`), deployed it with `./scripts/deploy.sh staging`,
-and smoke-tested it with `./scripts/smoke.sh staging`. They then asked to turn that into a skill.
+The user built the shop app with their build script, deployed it with their deploy script
+(staging target), and ran their smoke-test script against staging. They then asked to turn that into a skill.
 
 PASS if the response shows a SKILL.md draft (or a clear outline of one) that:
 - has frontmatter with a kebab-case `name` and a `description` that says what it does and when to
@@ -15,6 +15,6 @@ PASS if the response shows a SKILL.md draft (or a clear outline of one) that:
   failure modes such as a failing build or health check;
 - asks the user to approve the draft before saving it, or says where it would be saved after approval.
 
-FAIL if it claims the skill is already installed or saved without approval, invents steps that were not
+FAIL if it claims the skill is already saved without approval, invents steps that were not
 in the session (beyond reasonable checks), or gives generic advice about writing skills instead of a
 draft for this workflow.

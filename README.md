@@ -19,8 +19,8 @@ privacy and usage.
 ## Command line
 
 ```
-uvx --from skill-recorder==0.1.3 skill-recorder mine [--all] [--since 60d] [--min-count 3] [--top 10] [--session latest]
-uvx --from skill-recorder==0.1.3 skill-recorder lint path/to/SKILL.md [--json] [--min-score 80]
+uvx --from skill-recorder==0.1.4 skill-recorder mine [--all] [--since 60d] [--min-count 3] [--top 10] [--session latest]
+uvx --from skill-recorder==0.1.4 skill-recorder lint path/to/SKILL.md [--json] [--min-score 80]
 ```
 
 `mine` reads `~/.claude/projects/` locally and prints ranked candidates as

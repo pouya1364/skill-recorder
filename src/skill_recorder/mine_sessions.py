@@ -1,7 +1,7 @@
 """Mine Claude Code transcripts for repeated workflows.
 
 Reads ~/.claude/projects/**.jsonl locally, prints ranked candidates as JSON.
-Stdlib only. Nothing leaves the machine. See references/transcript-format.md.
+Stdlib only. Nothing leaves the machine. See docs/transcript-format.md in the repo.
 """
 import argparse
 import collections
@@ -418,7 +418,7 @@ def main(argv=None):
         return 2
     if stats["lines"] and not turns:
         report["warnings"].append("transcripts were read but no prompts were recognised: "
-                                  "the transcript format may have changed (see references/transcript-format.md)")
+                                  "the transcript format may have changed (see docs/transcript-format.md in the skill-recorder repo)")
     if args.session:
         report["candidates"] = whole_session(turns, now) if turns else []
     else:
