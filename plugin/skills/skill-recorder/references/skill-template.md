@@ -1,7 +1,7 @@
 # Template for a generated skill
 
-Fill every `<...>` from the miner candidate: `example_prompts`,
-`typical_tool_sequence`, `commands_seen`, `files_touched_patterns`. Never
+Fill every `<...>` from the chosen candidate: the user's prompts, the
+commands Claude ran and the files it changed in those sessions. Never
 invent steps or commands that are not in the candidate; ask the user instead.
 
 ```markdown
@@ -16,15 +16,15 @@ description: <What it does in one sentence, naming the tool/project.> Use when t
 
 ## Steps
 
-1. <First step. Exact command from commands_seen, with the varying parts
+1. <First step. Exact command seen in the sessions, with the varying parts
    turned into placeholders:>
-   `<command from commands_seen, e.g. the deploy script with <target>>`
+   `<command seen in the sessions, e.g. the deploy script with <target>>`
 2. <...>
 3. <How to check it worked: the command or file to look at, and what success looks like.>
 
 ## Examples
 
-Input: <real prompt from example_prompts, redacted>
+Input: <real prompt from the sessions, sensitive parts replaced>
 Output: <what was done and the result, one or two lines>
 
 Input: <second real prompt>
@@ -47,9 +47,9 @@ Output: <...>
   words they actually type ("deploy to staging", not "initiate a staging
   deployment"). Four or more, each in double quotes.
 - **Description** stays between 50 and 400 characters: what, then "Use when".
-- **Commands**: copy from `commands_seen`, drop `cd` prefixes, replace paths,
+- **Commands**: copy from the sessions, drop `cd` prefixes, replace paths,
   versions, branch names and ids that vary between runs with `<placeholders>`.
-  Never copy a value shown as `[REDACTED]`; write a `<placeholder>` instead.
+  Never copy a sensitive value; write a `<placeholder>` instead.
 - **Examples**: two or three real prompt/result pairs. Redacted.
 - **Failure modes**: from errors seen in the sessions when available; else the
   obvious ones (missing tool, access denied, wrong directory).

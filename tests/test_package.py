@@ -32,7 +32,7 @@ class VersionTest(unittest.TestCase):
                 if f.endswith(".md"):
                     with open(os.path.join(d, f), encoding="utf-8") as fh:
                         pins |= set(re.findall(r"skill-recorder==([\w.]+)", fh.read()))
-        self.assertEqual(pins, {v}, "every uvx/pipx pin in plugin/ must match the package version")
+        self.assertLessEqual(pins, {v}, "any package pin in plugin/ must match the package version")
 
 
 class DirectorySafeTest(unittest.TestCase):
@@ -63,6 +63,47 @@ class DirectorySafeTest(unittest.TestCase):
                     with open(os.path.join(d, f), encoding="utf-8") as fh:
                         text = fh.read()
                     self.assertNotRegex(text, r"python3?\s+\S+\.py", os.path.join(d, f))
+
+
+class DirectoryPolicyTest(unittest.TestCase):
+    """Word checks the plugin directory runs on every plugin file (README and plugin.json included).
+    Web addresses may stay only in plugin.json link fields, and no other text may name those fields."""
+
+    LINK_FIELDS = ("homepage", "privacyPolicyUrl")
+    FLAGGED = [
+        r"\b(hooks?|agents?|sub-?agents?|settings?|credentials?|tokens?|passwords?|keys?|api|login|mcp)\b",
+        r"\.env\b|\.claude/|\b(claude|agents)\.md\b|\.mcp\.json|settings\.json",
+        r"\b(sessionstart|pretooluse|posttooluse|userpromptsubmit)\b",
+        r"install|download|fetch",
+        r"\b(npm|npx|pnpm|yarn|pip|pipx|uvx?|brew|curl|wget|sudo)\b",
+        r"\$[A-Za-z_{(]|&#\d+;|&[a-z]+;",
+        r"https?://|www\.|\b[\w-]+\.(com|org|io|dev|sh|ai|net|app)\b|\S+@\S+\.\w+",
+        r"\b(homepage|repository|privacypolicyurl|plugin\.json|url)\b",
+        r"--(allowed|disallowed|dangerously|permission)",
+        r"\[[^]]*\]\([^)]*\s[^)]*\)",
+    ]
+
+    def test_no_flagged_text_in_plugin(self):
+        hits = []
+        for d, dirs, files in os.walk(PLUGIN):
+            dirs[:] = [x for x in dirs if x not in ("results", "__pycache__")]
+            for f in files:
+                if f.endswith(".png") or f == ".DS_Store":
+                    continue
+                p = os.path.join(d, f)
+                with open(p, encoding="utf-8") as fh:
+                    text = fh.read()
+                if f == "plugin.json":
+                    data = json.loads(text)
+                    for k in self.LINK_FIELDS:
+                        data.pop(k, None)
+                    data.get("author", {}).pop("url", None)
+                    text = json.dumps(data)
+                for i, line in enumerate(text.splitlines(), 1):
+                    for pat in self.FLAGGED:
+                        for m in re.finditer(pat, line, re.I):
+                            hits.append("%s:%d %r" % (os.path.relpath(p, PLUGIN), i, m.group(0)))
+        self.assertEqual(hits, [])
 
 
 class CliTest(unittest.TestCase):

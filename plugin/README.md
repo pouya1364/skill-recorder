@@ -1,76 +1,66 @@
 # skill-recorder
 
 A Claude Code plugin that reads your own past sessions, finds the workflows you
-keep repeating, and drafts a skill for one of them. Each draft is linted
-before you see it, so it has real trigger phrases, examples, boundaries and
-failure modes.
+keep repeating, and drafts a skill for one of them. Each draft is scored
+against lint rules before you see it, so it has real trigger phrases,
+examples, boundaries and failure modes.
 
 Say **"what do I keep repeating"** or **"turn this into a skill"** in Claude Code.
 
-## Requirements
-
-uv. The skill runs the open-source `skill-recorder` Python package at a
-pinned version through uv. Setup steps are on the project page.
-
-## What it runs, reads and sends
+## What it reads, sends and writes
 
 Full details: [Privacy](PRIVACY.md).
 
-- **Runs**: `skill-recorder mine` (lists repeated workflows as JSON) and
-  `skill-recorder lint` (scores a SKILL.md draft), both through uv. The
-  package uses only the Python standard library.
-- **Reads**: your local Claude Code transcripts, by default
-  only for the project you are in and the last 60 days.
-- **Sends**: nothing. The package makes no network calls; the only network
-  access is uv fetching the pinned package itself. Transcript text never leaves your machine.
+- **Runs**: nothing. The plugin is instructions only; Claude uses its own file
+  search and reading.
+- **Reads**: your local Claude Code transcripts, by default only for the
+  project you are in and the last 60 days. Claude reads short matching parts,
+  never whole files.
+- **Sends**: nothing to the publisher or any other service. Claude reads the
+  matches in your conversation, as it does with any file.
 - **Writes**: nothing until you approve the exact draft. Then one
   `SKILL.md` in your personal skills folder or your project's skills folder.
-- **Sensitive values**: anything that looks sensitive is replaced
-  with `[REDACTED]` in everything the miner prints. Redaction is pattern-based,
-  so it can miss an unusual value: read the draft before you save it.
+- **Sensitive values**: Claude replaces anything that looks sensitive with a
+  placeholder in the draft. Read the draft before you save it.
 
 ## Usage
 
 In Claude Code, from your project directory:
 
-- "what do I keep repeating" / "find repeated workflows": mines this project's
-  last 60 days, shows a table of candidates, asks which one to record.
-- "turn this into a skill": records the current session instead.
-- "make a skill from my sessions across all projects": mines every project.
+- "what do I keep repeating" / "find repeated workflows": searches this
+  project's last 60 days, shows a table of candidates, asks which one to record.
+- "turn this into a skill": records the current conversation instead.
+- "make a skill from my sessions across all projects": searches every project.
 
 Example table:
 
-| # | title_guess | count | sessions | last_seen |
-|---|---|---|---|---|
-| c1 | deploy shop app staging | 4 | 4 | 2026-12-09 |
+| # | workflow | sessions | last seen |
+|---|---|---|---|
+| 1 | deploy shop app to staging | 4 | 2026-12-09 |
 
 You pick a row; the skill drafts e.g. `deploy-staging` with the build, deploy
-and smoke-test steps it saw, lints it (100/100), shows it to you, and saves it
-only after you approve.
+and smoke-test steps it saw, scores it (100/100), shows it to you, and saves
+it only after you approve.
 
 ## How it works
 
-1. **Mine**: extracts the prompts you typed (dropping tool results,
-   injected context, slash commands and prompts Claude wrote itself), clusters
-   similar prompts by word overlap, and finds tool-call sequences repeated
-   across sessions. Candidates are ranked by count, steps and recency; generic
-   ones ("fix bug") are pushed down.
+1. **Find**: Claude searches session titles and last prompts, groups sessions
+   that ask for the same thing, then collects the prompts, commands and
+   changed files of the top candidates.
 2. **Draft**: Claude fills `references/skill-template.md` from the candidate.
-3. **Lint**: scores the draft 0-100 against `references/lint-rules.md` and
-   prints a fix for each failed rule. Below 80, or any sensitive value, fails.
+3. **Lint**: Claude scores the draft 0-100 against `references/lint-rules.md`
+   and fixes failed rules. Below 80, or anything sensitive, fails.
 4. **Approve**: you read the draft; only then is it saved.
 
 ## Limitations
 
 - The transcript format is undocumented and changes between Claude Code
-  releases. The miner skips what it does not recognise and warns when it finds
-  no prompts at all.
-- Clustering is word overlap, so the same request worded very differently ends
-  up in separate clusters, and stop words are English only.
+  releases. If the markers the skill searches for are missing, it says so.
+- Grouping is Claude's judgement on titles and prompts, so results can vary
+  between runs.
 - It needs repetition: with few sessions there may be no candidates. Ask for
-  fewer repeats or all projects, or record the current session instead.
-- Work Claude delegates to helper sessions does not show up in tool sequences.
+  fewer repeats or all projects, or record the current conversation instead.
 - The lint checks structure, not quality. A draft can score 100 and still need
   your edits.
 
-MIT licensed. Source, setup and issues: the project page.
+MIT licensed. Source and issues: the project page.

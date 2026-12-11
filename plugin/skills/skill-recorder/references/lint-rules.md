@@ -1,11 +1,8 @@
 # Lint rules
 
-The `lint` command takes a SKILL.md or its folder, plus optional `--json` and
-`--min-score 80`.
-
-Score = sum of the weights of the rules that pass (max 100). Exit 0 when the
-score is at least `--min-score` (default 80) and no sensitive value was found;
-exit 1 otherwise; exit 2 if the file cannot be read.
+Score = sum of the weights of the rules that pass (max 100). A draft passes
+at 80 or more, and fails whatever the score if anything sensitive is in it.
+Report each rule as PASS or FAIL with its weight, and for each FAIL the fix.
 
 | rule | weight | passes when | why |
 |---|---|---|---|
@@ -18,7 +15,7 @@ exit 1 otherwise; exit 2 if the file cannot be read.
 | `failure-modes` | 15 | a heading with "failure", "troubleshoot", "errors", "pitfalls" or "gotchas" that has content | skills with explicit failure modes recover instead of improvising |
 | `boundaries` | 10 | a heading with "out of scope", "boundaries", "limitations", "when not to", "non-goals" or "scope" that has content | stops the skill from taking over unrelated tasks |
 | `length` | 5 | body is at most 200 lines (warning above 150) | everything in SKILL.md is loaded on every invocation |
-| `no-secrets` | 5 | nothing matches the sensitive-value patterns | **a match fails the lint whatever the score** |
+| `no-secrets` | 5 | nothing sensitive: no private values, nothing that grants access, no personal data | **a sensitive value fails the lint whatever the score** |
 | `no-filler` | 5 | description avoids "helps with", "various", "etc", "and more", "stuff", "things", "assists with", "many tasks" | filler wastes the 400 chars that decide triggering |
 
 ## Accepted formats

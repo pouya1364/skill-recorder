@@ -1,7 +1,7 @@
 {
   "name": "skill-recorder",
-  "version": "0.1.6",
-  "description": "Mines your local Claude Code sessions for workflows you repeat and drafts linted skills from them. Local only.",
+  "version": "0.2.0",
+  "description": "Finds workflows you repeat in your Claude Code sessions and drafts linted skills from them. No code, nothing sent to the publisher.",
   "author": {
     "name": "pouya1364",
     "url": "https://github.com/pouya1364"

@@ -1,7 +1,7 @@
 # Privacy
 
-skill-recorder runs entirely on your computer. The publisher has no server and
-receives no data from you or from Claude.
+skill-recorder is instructions for Claude, with no code of its own. The
+publisher has no server and receives no data from you or from Claude.
 
 ## What it reads
 
@@ -10,19 +10,19 @@ the last 60 days, more only when you ask (for example "all projects").
 Transcripts can contain anything you typed or Claude read, including names,
 emails and code.
 
-## What it sends
+## Where that goes
 
-Nothing. The `skill-recorder` package makes no network calls. The only
-network access is uv fetching the pinned `skill-recorder` package the first
-time it runs; no transcript content or other personal data is sent.
+Claude searches the transcripts and reads short matching parts of them in
+your conversation, the same way it reads any file you work on in Claude Code.
+Nothing goes to the publisher or any other service, and the skill runs no
+package or script.
 
 ## What it writes
 
 Nothing until you approve the exact draft. Then one `SKILL.md` in your
 personal skills folder or your project's skills folder. It can contain
-example prompts from your sessions; values that look sensitive are replaced
-with `[REDACTED]`. Redaction is pattern-based, so read the draft before you
-approve it.
+example prompts from your sessions; Claude replaces anything that looks
+sensitive with a placeholder, so read the draft before you approve it.
 
 ## Retention
 
