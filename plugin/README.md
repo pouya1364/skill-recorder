@@ -10,7 +10,7 @@ Say **"what do I keep repeating"** or **"turn this into a skill"** in Claude Cod
 ## Requirements
 
 uv. The skill runs the open-source `skill-recorder` Python package at a
-pinned version through uv. Setup steps are on the project homepage.
+pinned version through uv. Setup steps are on the project page.
 
 ## What it runs, reads and sends
 
@@ -73,4 +73,4 @@ only after you approve.
 - The lint checks structure, not quality. A draft can score 100 and still need
   your edits.
 
-MIT licensed. Source, setup and issues: the project homepage.
+MIT licensed. Source, setup and issues: the project page.

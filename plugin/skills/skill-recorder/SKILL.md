@@ -73,7 +73,7 @@ Output: mined `--session latest`, drafted `release-package` from this session's 
 ## Failure modes
 
 - **`<run>` not found**: tell the user this skill needs uv, as described on
-  the project homepage, and stop.
+  the project page, and stop.
 - **No transcripts found** (exit 2, `error` set): the project has no saved
   sessions. Re-run with `--all` or `--since 0`, or `--root <dir>` if
   transcripts live elsewhere.

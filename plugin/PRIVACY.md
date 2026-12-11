@@ -31,5 +31,4 @@ computer until you delete it.
 
 ## Contact
 
-Questions or issues: use the issue tracker of the repository linked as this
-plugin's homepage.
+Questions or issues: use the issue tracker on the project page.
