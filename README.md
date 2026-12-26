@@ -35,10 +35,14 @@ uvx --from skill-recorder==0.1.4 skill-recorder mine [--all] [--since 60d] [--mi
 uvx --from skill-recorder==0.1.4 skill-recorder lint path/to/SKILL.md [--json] [--min-score 80]
 ```
 
-`mine` reads `~/.claude/projects/` locally and prints ranked candidates as
-JSON; it makes no network calls. Secrets are replaced with `[REDACTED]` in its
-output. `lint` scores a SKILL.md 0-100 and exits 1 below `--min-score` or on
-any secret.
+`mine` reads `~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR/projects/`) locally
+and prints ranked candidates as JSON; it makes no network calls. Each candidate
+lists `existing_skills` that may already cover it (personal, project or plugin,
+with the path). `"match": "words"` means your prompts contain the skill's name
+or a trigger phrase; `"commands"` is weaker: the skill mentions most of the same
+commands. `slash_commands` counts the custom commands you run. Known secret
+formats are replaced with `[REDACTED]`; check the output before you share it.
+`lint` scores a SKILL.md 0-100 and exits 1 below `--min-score` or on any secret.
 
 ## Development
 

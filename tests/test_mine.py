@@ -5,7 +5,9 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from skill_recorder import mine_sessions as ms  # noqa: E402
@@ -139,7 +141,7 @@ class MinerTest(unittest.TestCase):
         self.assertEqual(top["count"], 4)
         self.assertEqual(len(top["sessions"]), 4)
         self.assertIn("deploy", top["title_guess"])
-        for step in ("Bash:npm run", "Bash:deploy.sh", "Bash:smoke.sh"):
+        for step in ("Bash:npm run build", "Bash:deploy.sh", "Bash:smoke.sh"):
             self.assertIn(step, top["typical_tool_sequence"])
         self.assertEqual(top["last_seen"], (NOW - dt.timedelta(days=1)).date().isoformat())
         self.assertTrue(any("CHANGELOG" in f or "*.md" in f for f in top["files_touched_patterns"]))
@@ -199,21 +201,226 @@ class RealShapeTest(unittest.TestCase):
                          ["Bash:npm outdated", "Bash:npm install", "Bash:npm test", "Bash:git commit"])
 
 
+class SmallRunsTest(unittest.TestCase):
+    """End-to-end runs on a few hand-written lines."""
+
+    def mine(self, sessions, *argv):
+        with tempfile.TemporaryDirectory() as root:
+            proj = os.path.join(root, ms.encode_cwd(CWD))
+            os.makedirs(proj)
+            for name, lines in sessions.items():
+                with open(os.path.join(proj, name + ".jsonl"), "w") as fh:
+                    fh.write("\n".join(json.dumps(x) for x in lines))
+            code, out = MinerTest.run_main("--root", root, "--cwd", CWD, *argv)
+            self.assertEqual(code, 0)
+            return json.loads(out), out
+
+    def test_finds_project_from_subfolder_or_name(self):
+        line = human("deploy shop staging smoke", ts(1))
+        path = "/work/shop_app"
+        with tempfile.TemporaryDirectory() as root:
+            proj = os.path.join(root, ms.encode_cwd(path))
+            os.makedirs(proj)
+            with open(os.path.join(proj, "a.jsonl"), "w") as fh:
+                fh.write(json.dumps(line))
+            for args in (["--cwd", path + "/src/ui"], ["--cwd", path + "/"], ["--project", "shop_app"],
+                         ["--project", "shop app"], ["--project", path + "/"],
+                         ["--cwd", path + "/src", "--session", "latest"]):
+                code, out = MinerTest.run_main("--root", root, *args)
+                self.assertEqual((code, json.loads(out)["prompts_scanned"]), (0, 1), args)
+            self.assertEqual(MinerTest.run_main("--root", root, "--cwd", "/work/other")[0], 2)
+
+    def test_home_sessions_are_not_a_subfolders_project(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ, HOME="/home/me"):
+            os.makedirs(os.path.join(root, "-home-me"))
+            with open(os.path.join(root, "-home-me", "a.jsonl"), "w") as fh:
+                fh.write(json.dumps(human("deploy shop staging", ts(1))))
+            self.assertEqual(MinerTest.run_main("--root", root, "--cwd", "/home/me/new")[0], 2)
+            self.assertEqual(MinerTest.run_main("--root", root, "--cwd", "/home/me")[0], 0)
+
+    def test_config_dir_variable(self):
+        with tempfile.TemporaryDirectory() as cfg, mock.patch.dict(os.environ, CLAUDE_CONFIG_DIR=cfg):
+            proj = os.path.join(cfg, "projects", ms.encode_cwd(CWD))
+            os.makedirs(proj)
+            with open(os.path.join(proj, "a.jsonl"), "w") as fh:
+                fh.write(json.dumps(human("deploy shop staging", ts(1))))
+            self.assertEqual(MinerTest.run_main("--cwd", CWD)[0], 0)
+
+    def test_slash_commands_counted(self):
+        text = "<command-message>ship</command-message>\n<command-name>/ship</command-name>\n<command-args>shop staging</command-args>"
+        line = human(text, ts(1))
+        line["message"]["content"] = text  # real command lines are plain strings
+        builtin = {k: v for k, v in line.items() if k not in ("origin", "promptSource")}
+        builtin = dict(builtin, message={"content": text.replace("ship<", "compact<")})
+        rep, _ = self.mine({"a": [line, builtin], "b": [line], "c": [line, builtin, builtin]})
+        self.assertEqual([(c["command"], c["count"], c["sessions"]) for c in rep["slash_commands"]], [("/ship", 3, 3)])
+        self.assertEqual((rep["prompts_scanned"], rep["candidates"]), (0, []))
+        self.assertFalse(any("format may have changed" in w for w in rep["warnings"]))
+
+    def existing(self, tmp, sessions, *argv):
+        """Write {project path: [session names]} transcripts, mine, return existing_skills per candidate."""
+        for cwd, names in sessions.items():
+            proj = os.path.join(tmp, "cfg", "projects", ms.encode_cwd(cwd))
+            os.makedirs(proj)
+            for n in names:
+                with open(os.path.join(proj, n + ".jsonl"), "w") as fh:
+                    fh.write(json.dumps(dict(human("deploy the shop app to staging", ts(1)), cwd=cwd)))
+        code, out = MinerTest.run_main("--root", os.path.join(tmp, "cfg", "projects"), *argv)
+        self.assertEqual(code, 0)
+        self.assertNotIn("_cwds", out)
+        self.assertTrue(all(s["match"] == "words" for c in json.loads(out)["candidates"] for s in c["existing_skills"]))
+        return [[(s["name"], s["where"], os.path.relpath(s["path"], tmp)) for s in c["existing_skills"]]
+                for c in json.loads(out)["candidates"]]
+
+    @staticmethod
+    def add_skill(tmp, folder, name, desc="Ships it."):
+        d = os.path.join(tmp, folder, name)
+        os.makedirs(d)
+        with open(os.path.join(d, "SKILL.md"), "w") as fh:
+            fh.write("---\nname: %s\ndescription: %s\n---\n" % (name, desc))
+        return os.path.join(folder, name, "SKILL.md")
+
+    def test_existing_skills_personal_project_and_plugin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            shop = os.path.join(tmp, "shop")
+            personal = self.add_skill(tmp, "cfg/skills", "deploy-staging")
+            by_phrase = self.add_skill(tmp, "cfg/skills", "shipper", 'Use for "deploy the shop".')
+            self.add_skill(tmp, "cfg/skills", "write-blog")
+            old = self.add_skill(tmp, "cfg/plugins/cache/market/ops/1.0.0/skills", "deploy-app")
+            os.utime(os.path.join(tmp, old), (1, 1))
+            plugin = self.add_skill(tmp, "cfg/plugins/cache/market/ops/1.1.0/skills", "deploy-app")
+            local = self.add_skill(tmp, "shop/.claude/skills", "deploy-staging")  # same name as the personal one
+            # sessions ran in a subfolder: the skill in the project root still counts
+            got = self.existing(tmp, {os.path.join(shop, "src", "ui"): "abc"}, "--cwd", os.path.join(shop, "src", "ui"))
+            self.assertEqual(got, [[("deploy-app", "plugin", plugin), ("deploy-staging", "personal", personal),
+                                    ("deploy-staging", "project", local), ("shipper", "personal", by_phrase)]])
+
+    def test_project_skill_of_another_project_does_not_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b, c = (os.path.join(tmp, x) for x in ("a", "b", "c"))
+            local = self.add_skill(tmp, "b/.claude/skills", "deploy-staging")
+            os.makedirs(os.path.join(tmp, "cfg", "projects", ms.encode_cwd(b)))
+            with open(os.path.join(tmp, "cfg", "projects", ms.encode_cwd(b), "z.jsonl"), "w") as fh:
+                fh.write(json.dumps(dict(human("explain webhook retries", ts(1)), cwd=b)))
+            self.assertEqual(self.existing(tmp, {a: "abc"}, "--all"), [[]])  # b was scanned, workflow is a's
+            self.assertEqual(self.existing(tmp, {c: "de", os.path.join(b, "src"): "f"}, "--all"),
+                             [[("deploy-staging", "project", local)]])  # workflow now also seen in b
+
+    def test_existing_skill_matched_by_commands(self):
+        def skill(tmp, name, body):
+            with open(os.path.join(tmp, self.add_skill(tmp, "skills", name)), "a") as fh:
+                fh.write(body)
+
+        def match(skills, *steps, prompt="ship version nine"):
+            cand = {"example_prompts": [prompt], "typical_tool_sequence": ["Edit"] + ["Bash:" + s for s in steps]}
+            return [(s["name"], s["match"]) for s in ms.matching_skills(cand, set(), skills)]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            skill(tmp, "a-release", "Run `git tag v1`, then `git push` and\n```\nnpm publish\ngofmt -l .\n```\n")
+            skill(tmp, "b-git", "Use git commit, git push and curl. Try to make sure gofmt is nice.\n")
+            skills = ms.installed_skills(tmp, set())
+            self.assertEqual(match(skills, "git tag", "git push", "npm publish"), [("a-release", "commands")])
+            self.assertEqual(match(skills, "git commit", "git push", "curl"), [])       # only shared commands
+            self.assertEqual(match(skills, "git tag", "npm test", "git switch"), [])    # one step in common
+            self.assertEqual(match(skills, "git tag", "git push", "terraform plan", "helm upgrade"), [])  # only half
+            self.assertEqual(match(skills, "gofmt", "git push"), [("a-release", "commands")])  # prose word in b-git
+            self.assertEqual(match(skills, "git tag", "npm publish", prompt="do b git now, a release"),
+                             [("a-release", "commands")])  # name words too short to match on
+            skill(tmp, "ship-version", "")
+            self.assertEqual(match(ms.installed_skills(tmp, set()), "git tag", "npm publish"),
+                             [("ship-version", "words"), ("a-release", "commands")])
+
+    def test_malformed_lines_do_not_crash(self):
+        rep, _ = self.mine({"a": [
+            human("deploy shop staging", ts(1)),
+            {"type": "assistant", "message": "text"}, {"type": "user", "message": "text"},
+            tool("Bash", ts(1), command=["ls"]), tool(["x"], ts(1)), tool("Read", ts(1), file_path=3)]})
+        self.assertEqual(rep["prompts_scanned"], 1)
+
+    def test_secret_not_in_title_or_sequence(self):
+        secret = "correct" + "horsebattery"
+        lines = [human("deploy staging password: " + secret, ts(1)),
+                 tool("Bash", ts(1), command='PASSWORD="my %s" ./deploy.sh' % secret)]
+        rep, out = self.mine({"a": lines, "b": lines, "c": lines})
+        self.assertEqual(len(rep["candidates"]), 1)
+        self.assertNotIn(secret, out)
+
+    def test_forked_copy_is_not_a_repeat(self):
+        line = dict(human("deploy shop staging smoke", ts(1)), uuid="u1")
+        rep, _ = self.mine({"a": [line], "b": [line], "c": [line]})
+        self.assertEqual((rep["prompts_scanned"], rep["candidates"]), (1, []))
+
+    def test_no_space_script_clusters_with_readable_title(self):
+        line = human("プロジェクトをデプロイ", ts(1))
+        rep, _ = self.mine({"a": [line], "b": [line], "c": [line]})
+        self.assertEqual(rep["candidates"][0]["title_guess"], "プロジェクトをデプロイ")
+
+    def test_everyday_loop_ranks_below_workflow(self):
+        def turn(s, prompt, tools):
+            return {"session": s, "prompt": prompt, "ts": NOW, "cwd": CWD, "tools": tools, "commands": [], "files": []}
+        words = ["alpha beta", "gamma delta", "omega sigma", "kappa lambda", "zeta theta", "iota rho"]
+        turns = [turn("l%d" % (i % 2), words[i], ["Write", "Edit", "Bash:python3"] * 3) for i in range(3)]
+        turns += [turn("w%d" % i, words[i + 3], ["Bash:npm version", "Bash:git tag", "Bash:npm publish"]) for i in range(3)]
+        cands = ms.mine(turns, now=NOW)
+        self.assertEqual(cands[0]["typical_tool_sequence"], ["Bash:npm version", "Bash:git tag", "Bash:npm publish"])
+        self.assertEqual([c["generic"] for c in cands], [False] + [True] * (len(cands) - 1))
+        self.assertGreater(len(cands), 1)
+
+
 class HelpersTest(unittest.TestCase):
-    def test_bash_head(self):
+    def test_bash_heads(self):
         cases = {
-            "cd app && pnpm test": "pnpm test",
-            "S=/tmp/x; cat $S/out": "cat",
-            "BUILD_ID=$(date +%s) gh pr create --fill": "gh pr",
-            "git -C repo commit -m 'x'": "git commit",
-            "pnpm --filter web build": "pnpm build",
-            "for f in a b; do npm publish; done": "npm publish",
-            "python3 -m pytest -q": "python3 pytest",
-            "timeout 60 ./run.sh": "run.sh",
-            "cd /x": None,
+            "cd app && pnpm test": ["pnpm test"],
+            "S=/tmp/x; cat $S/out": ["cat"],
+            "BUILD_ID=$(date +%s) gh pr create --fill": ["gh pr"],
+            "git -C repo commit -m 'x'": ["git commit"],
+            "pnpm --filter web build": ["pnpm build"],
+            "for f in a b; do npm publish; done": ["npm publish"],
+            "python3 -m pytest -q": ["python3 pytest"],
+            "timeout 60 ./run.sh": ["run.sh"],
+            "cd /x": [],
+            # every chained command counts, and scripts are told apart
+            "npm run build && ./deploy.sh staging && ./smoke.sh": ["npm run build", "deploy.sh", "smoke.sh"],
+            "npm run test": ["npm run test"],
+            "docker compose -f x.yml up -d": ["docker compose up"],
+            "cat a.yml | kubectl apply -f - 2>&1 | tail -5": ["kubectl apply"],
+            "(cd x && npm test)": ["npm test"],
+            # quotes, comments and heredocs are not commands
+            'PASSWORD="my topsecretvalue" ./x.sh': ["x.sh"],
+            'echo "a; rm b"': [],
+            "# don't stop\nnpm test # it's fine\ngit push": ["npm test", "git push"],
+            'git commit -m "$(cat <<\'EOF\'\nit\'s; rm x (y)\nEOF\n)" && git push': ["git commit", "git push"],
+            "python3 - <<'E'\nimport os; x\nE\nnpm test": ["python3", "npm test"],
+            '"./my deploy.sh" now; git \\\n  push': ["git push"],
         }
         for cmd, want in cases.items():
-            self.assertEqual(ms.bash_head(cmd), want, cmd)
+            self.assertEqual(ms.bash_heads(cmd), want, cmd)
+
+    def test_normalize_other_languages(self):
+        self.assertIn("übersetze", ms.normalize("Übersetze den Brief"))
+        self.assertEqual(ms.normalize("پروژه را مستقر کن"), ["پروژه", "را", "مستقر", "کن"])
+        self.assertEqual(ms.normalize("デプロイ"), ["デプ", "プロ", "ロイ"])
+
+    def test_long_unbroken_text_is_fast(self):
+        start = time.perf_counter()
+        ms.normalize("a" * 50000)
+        redact("a-" * 25000)
+        self.assertLess(time.perf_counter() - start, 5)  # was over a minute
+
+    def test_redact_more_formats(self):
+        v = "Zq9x" * 9
+        for text in ("glpat-" + v, "npm_" + v, "hf_" + v, "xapp-1-" + v, "https://" + v + "@github.com/x",
+                     "deploy --password " + v, "curl -s -u bob:" + v + " x", "redis://:" + v + "@h",
+                     'PASSWORD="two ' + v + '"', '{\\"api_key\\":\\"' + v + '\\"}'):
+            self.assertNotIn(v, redact(text), text[:20])
+            self.assertTrue(find_secrets(text), text[:20])
+        self.assertEqual(redact("password: ab12"), "password: [REDACTED]")
+
+    def test_placeholders_are_not_secrets(self):
+        for text in ("API_KEY=YOUR_API_KEY", "`API_KEY=your-key-here`", "TOKEN=$GITHUB_TOKEN", 'TOKEN="${X}"',
+                     "token: required", "max_tokens: 100000", "Authorization: Bearer YOUR_API_KEY_HERE",
+                     "pass --token when needed", "--api-key 21st_sk_…`", "--api-key sk_12ab...", "{'tokens': total_used}", "api_key: {{ my_key }}", "api_key={{my_key}}", "docker run -u 1000:1000 x"):
+            self.assertEqual(find_secrets(text), [], text)
 
     def test_strip_cd(self):
         self.assertEqual(ms.strip_cd("cd /x && S=/tmp/pad; npm test"), "npm test")

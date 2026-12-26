@@ -11,8 +11,10 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
-from .redact import redact
+from .lint_skill import QUOTED, fenced, parse
+from .redact import MASK, redact
 
 # ---------------------------------------------------------------- prompts
 
@@ -25,6 +27,11 @@ NOISE_PREFIXES = ("[Request interrupted", "Base directory for this skill",
                   "This session is being continued", "Caveat:")
 
 
+def message_content(o):
+    msg = o.get("message")
+    return msg.get("content") if isinstance(msg, dict) else None
+
+
 def prompt_text(o):
     """The user's own words from a `user` line, or None if it is not a real prompt."""
     if o.get("isMeta") or o.get("isCompactSummary") or o.get("isSidechain"):
@@ -34,7 +41,7 @@ def prompt_text(o):
         return None
     if origin is None and "promptSource" in o:  # sent by a tool (e.g. security review), not typed
         return None
-    content = (o.get("message") or {}).get("content")
+    content = message_content(o)
     if isinstance(content, str):
         parts = [content]
     elif isinstance(content, list):
@@ -51,6 +58,22 @@ def prompt_text(o):
     if not text or text.startswith(NOISE_PREFIXES):
         return None
     return text
+
+
+COMMAND = re.compile(r"<command-name>\s*(/[\w:.-]+)\s*</command-name>")
+
+
+def slash_command(o):
+    """`/name` if the user ran a custom command or skill. Built-ins (/compact) have no human origin."""
+    origin, content = o.get("origin"), message_content(o)
+    if not isinstance(origin, dict) or origin.get("kind") != "human" or o.get("isMeta") or o.get("isSidechain"):
+        return None
+    if isinstance(content, list):
+        content = "\n".join(b["text"] for b in content if isinstance(b, dict) and isinstance(b.get("text"), str))
+    if not isinstance(content, str) or not content.lstrip().startswith("<command-"):
+        return None
+    m = COMMAND.search(content)
+    return m.group(1) if m else None
 
 
 STOP = set("""a an the and or but if of to in on for with at by from as is are was were be been being
@@ -74,15 +97,26 @@ def stem(w):
 GENERIC = {stem(w) for w in "fix bug error issue help update change code test work look try thing file problem broken".split()}
 
 
+# Scripts written without spaces (Thai, Lao, Japanese, Chinese): compared by character pairs.
+NOSPACE = re.compile("[\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff]+")
+
+
 def normalize(text):
-    """Lowercase content words with paths, URLs, numbers, hashes and quotes removed."""
-    t = text.lower()
-    t = re.sub(r"https?://\S+", " ", t)
+    """Lowercase content words with secrets, paths, URLs, numbers, hashes and quotes removed."""
+    t = redact(text).replace(MASK, " ").lower()
     t = re.sub(r"`[^`]*`|\"[^\"\n]*\"|(?<!\w)'[^'\n]{1,80}'(?!\w)", " ", t)
-    t = re.sub(r"\S*[/\\]\S*", " ", t)          # paths
-    t = re.sub(r"\S+\.[a-z0-9]{1,5}\b", " ", t)  # file names
-    t = re.sub(r"\b[0-9a-f]{7,}\b|\d+", " ", t)  # hashes, numbers, versions
-    return [w for w in re.findall(r"[a-z][a-z-]+", t) if w.strip("-") and w not in STOP]
+    # word by word: a \S* regex over the whole text is quadratic on long unbroken strings
+    t = " ".join(w for w in t.split() if "/" not in w and "\\" not in w   # paths, URLs
+                 and not re.search(r"\S\.[a-z0-9]{1,5}\b", w))              # file names
+    t = re.sub(r"\b[0-9a-f]{7,}\b", " ", t)  # hashes
+    t = "".join(c if c in "-\u200c" or unicodedata.category(c)[0] in "LM" else " " for c in t)
+    words = []
+    for w in NOSPACE.sub(lambda m: " %s " % m.group(0), t).split():
+        if NOSPACE.match(w):
+            words += [w[i:i + 2] for i in range(max(len(w) - 1, 1))]
+        elif len(w.lstrip("-")) > 1 and w not in STOP:
+            words.append(w.lstrip("-"))
+    return words
 
 
 # ---------------------------------------------------------------- tools
@@ -98,50 +132,93 @@ NOISE_TOOLS = {"ToolSearch", "TodoWrite", "AskUserQuestion", "TaskOutput", "Task
                "StructuredOutput", "ExitPlanMode", "EnterPlanMode", "ScheduleWakeup", "ListAgents"}
 INSPECT = {"Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch"} | {
     "Bash:" + c for c in "cat ls head tail grep rg find wc tree pwd which whence type file stat less diff jq sed awk".split()}
+# Steps of almost any coding session: a sequence needs two others to count as a workflow.
+EVERYDAY = {"Edit", "Write"} | {"Bash:" + c for c in (
+    "python", "python3", "node", "bash", "sh", "zsh", "mkdir", "rm", "cp", "mv", "touch", "chmod", "kill", "pkill",
+    "test", "sort", "xargs", "date", "exit", "git add", "git status", "git diff", "git log", "git show", "git branch", "git checkout")}
+
+# Commands too common to show, on their own, that a skill covers a workflow.
+SHARED = {"curl", "git commit", "git push", "git pull", "git config", "git fetch", "git remote", "git rev-parse"}
 
 
-def bash_head(cmd):
-    """`cd x && git commit -m ..` -> `git commit`. None if nothing meaningful."""
-    cmd = re.sub(r"\$\([^()]*\)|`[^`]*`", "X", cmd)
-    for seg in re.split(r"&&|\|\||[;|\n]", cmd):
-        toks = seg.split()
-        while toks and (re.match(r"^\w+=", toks[0]) or toks[0] in PREFIX_SKIP):
-            toks.pop(0)
-        if toks and toks[0] == "timeout" and len(toks) > 1:
-            toks = toks[2:]
-        if not toks or toks[0] in SHELL_SKIP or toks[0] in CONTROL or toks[0].startswith(("#", "(", "{", "[")):
-            continue
-        head = os.path.basename(toks[0])
-        if head in MULTIPLEXERS:
-            rest, sub = toks[1:], None
-            while rest and sub is None:
-                t = rest.pop(0)
-                if t in FLAGS_WITH_VALUE:
-                    rest = rest[1:]
-                elif not t.startswith("-"):
-                    sub = t
-            if sub and re.match(r"^[\w.:@/-]+$", sub):
-                return "%s %s" % (head, os.path.basename(sub))
+RUNNERS = {"npm", "pnpm", "yarn", "bun", "uv", "poetry", "composer", "deno"}  # `<runner> run <script>`
+HEREDOC = re.compile(r"(?<!<)<<-?[ \t]*(['\"]?)([A-Za-z_]\w*)\1([^\n]*)"
+                     r"(?:\n(?:[\s\S]*?\n)?[ \t]*\2[ \t]*(?=\n|\)|$)|[\s\S]*$)")
+SHELL_TEXT = re.compile(r"\\[\s\S]|'([^']*)'|\"((?:\\[\s\S]|[^\"\\])*)\"|(?<!\S)#[^\n]*")
+
+
+def _plain(m):
+    """Quoted text without spaces or operators keeps its value; any other becomes `_`."""
+    if m.group(0)[0] == "\\":
+        return " "
+    if m.group(0)[0] == "#":
+        return ""
+    val = m.group(1) if m.group(1) is not None else m.group(2)
+    return val if re.fullmatch(r"[\w./:@$=+-]+", val) else "_"
+
+
+def bash_heads(cmd):
+    """`cd x && git add -A && git commit -m ".."` -> [`git add`, `git commit`].
+
+    One entry per chained command; a pipeline counts once, by its first stage that is not just
+    printing or inspecting."""
+    cmd = HEREDOC.sub(r"\3", cmd)
+    n = 1
+    while n:  # innermost $(...) first
+        cmd, n = re.subn(r"\$\([^()]*\)", "_", cmd)
+    cmd = SHELL_TEXT.sub(_plain, re.sub(r"`[^`]*`", "_", cmd))
+    out = []
+    for pipeline in re.split(r"&&|\|\||[;\n]", cmd):
+        heads = [h for h in map(_head, pipeline.split("|")) if h]
+        if heads:
+            out.append(next((h for h in heads if "Bash:" + h not in INSPECT), heads[0]))
+    return collapse(out)
+
+
+def _head(seg):
+    toks = seg.strip(" \t(){}").split()
+    while toks and (re.match(r"^\w+=", toks[0]) or toks[0] in PREFIX_SKIP):
+        toks.pop(0)
+    if toks and toks[0] == "timeout" and len(toks) > 1:
+        toks = toks[2:]
+    if not toks or toks[0] in SHELL_SKIP or toks[0] in CONTROL:
+        return None
+    head = os.path.basename(toks[0])
+    if head == "_" or not re.fullmatch(r"[\w.+@:-]+", head):
+        return None
+    if head not in MULTIPLEXERS:
         return head
-    return None
+    subs, rest = [], toks[1:]
+    while rest:
+        t = rest.pop(0)
+        if t in FLAGS_WITH_VALUE:
+            rest = rest[1:]
+        elif not t.startswith("-"):
+            if t == "_" or not re.match(r"^[\w.:@/-]+$", t):
+                break
+            subs.append(os.path.basename(t))
+            if not (len(subs) == 1 and (t == "run" and head in RUNNERS or (head, t) == ("docker", "compose"))):
+                break
+    return " ".join([head] + subs)
 
 
-def tool_token(block):
-    name, inp = block.get("name") or "", block.get("input") or {}
+def tool_tokens(block):
+    """Sequence tokens for one tool call; a chained Bash command gives several."""
+    name, inp = block.get("name"), block.get("input")
     if not isinstance(inp, dict):
         inp = {}
-    if name in NOISE_TOOLS or not name:
-        return None
+    if not isinstance(name, str) or not name or name in NOISE_TOOLS:
+        return []
     if name == "Bash":
-        head = bash_head(inp.get("command") or "")
-        return "Bash:" + head if head else None
+        cmd = inp.get("command")
+        return ["Bash:" + h for h in bash_heads(redact(cmd))] if isinstance(cmd, str) else []
     if name == "Skill":
-        return "Skill:%s" % inp.get("skill", "?")
+        return ["Skill:%s" % inp.get("skill", "?")]
     if name in ("Agent", "Task"):
-        return "Agent:%s" % inp.get("subagent_type", "general")
+        return ["Agent:%s" % inp.get("subagent_type", "general")]
     if name in ("MultiEdit", "NotebookEdit"):
-        return "Edit"
-    return name
+        return ["Edit"]
+    return [name]
 
 
 def collapse(seq):
@@ -158,8 +235,12 @@ def parse_ts(s):
         return None
 
 
-def parse_session(path, stats):
-    """List of turns: one per real prompt, with the tool calls that followed it."""
+def parse_session(path, stats, seen=None):
+    """List of turns: one per real prompt, with the tool calls that followed it.
+
+    `seen` holds line uuids from files already read: a forked session starts with a copy of its
+    parent's lines, which must not count as a repeat."""
+    seen = set() if seen is None else seen
     turns, sid = [], os.path.splitext(os.path.basename(path))[0]
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
@@ -171,24 +252,28 @@ def parse_session(path, stats):
                 continue
             if not isinstance(o, dict):
                 continue
+            uid = o.get("uuid")
+            if isinstance(uid, str):
+                if uid in seen:
+                    continue
+                seen.add(uid)
             kind = o.get("type")
             if kind == "user":
                 p = prompt_text(o)
-                if p:
-                    turns.append({"session": sid, "prompt": p, "ts": parse_ts(o.get("timestamp")),
-                                  "cwd": o.get("cwd") or "", "tools": [], "commands": [], "files": []})
+                cmd = None if p else slash_command(o)
+                if p or cmd:
+                    turns.append({"session": sid, "prompt": p or cmd, "command": cmd, "ts": parse_ts(o.get("timestamp")),
+                                  "cwd": o["cwd"] if isinstance(o.get("cwd"), str) else "", "tools": [], "commands": [], "files": []})
             elif kind == "assistant" and turns and not o.get("isSidechain"):
-                content = (o.get("message") or {}).get("content")
+                content = message_content(o)
                 for b in content if isinstance(content, list) else []:
                     if not isinstance(b, dict) or b.get("type") != "tool_use":
                         continue
-                    tok = tool_token(b)
-                    if tok:
-                        turns[-1]["tools"].append(tok)
+                    turns[-1]["tools"] += tool_tokens(b)
                     inp = b.get("input") if isinstance(b.get("input"), dict) else {}
-                    if b.get("name") == "Bash" and inp.get("command"):
+                    if b.get("name") == "Bash" and isinstance(inp.get("command"), str):
                         turns[-1]["commands"].append(inp["command"])
-                    if inp.get("file_path"):
+                    if isinstance(inp.get("file_path"), str):
                         turns[-1]["files"].append(inp["file_path"])
     return turns
 
@@ -197,23 +282,48 @@ def encode_cwd(path):
     return re.sub(r"[^A-Za-z0-9]", "-", path)
 
 
+def project_paths(cwd):
+    """cwd, then its parents. Stops below the home directory, which is not part of the project."""
+    path = os.path.abspath(os.path.expanduser(cwd))
+    home = os.path.expanduser("~")
+    yield path
+    while True:
+        path = os.path.dirname(path)
+        if path in (home, os.path.dirname(path)):
+            return
+        yield path
+
+
+def project_dir(root, cwd):
+    """(transcript dir, project path) for cwd, or for its nearest parent that has transcripts."""
+    paths = list(project_paths(cwd))
+    for path in paths:
+        d = os.path.join(root, encode_cwd(path))
+        if glob.glob(os.path.join(glob.escape(d), "*.jsonl")):
+            return d, path
+    return os.path.join(root, encode_cwd(paths[0])), paths[0]
+
+
 def session_files(args):
     root = os.path.expanduser(args.root)
     if args.session:
         if os.path.isfile(args.session):
             return [args.session], "session file"
         if args.session == "latest":
-            files = glob.glob(os.path.join(root, encode_cwd(args.cwd), "*.jsonl"))
-            return sorted(files, key=os.path.getmtime)[-1:], "latest session of " + args.cwd
+            d, path = project_dir(root, args.cwd)
+            files = glob.glob(os.path.join(glob.escape(d), "*.jsonl"))
+            return sorted(files, key=os.path.getmtime)[-1:], "latest session of " + path
         return glob.glob(os.path.join(root, "*", args.session + ".jsonl")), "session " + args.session
     if args.all:
         dirs, scope = glob.glob(os.path.join(root, "*")), "all projects"
     elif args.project:
-        dirs = [d for d in glob.glob(os.path.join(root, "*")) if args.project.lower() in os.path.basename(d).lower()]
+        want = encode_cwd(os.path.expanduser(args.project).rstrip("/")).lower()  # dirs are named the same way
+        dirs = [d for d in glob.glob(os.path.join(root, "*")) if want in os.path.basename(d).lower()]
         scope = "projects matching '%s'" % args.project
     else:
-        dirs, scope = [os.path.join(root, encode_cwd(args.cwd))], "project " + args.cwd
-    return [f for d in dirs for f in glob.glob(os.path.join(d, "*.jsonl"))], scope
+        d, path = project_dir(root, args.cwd)
+        dirs, scope = [d], "project " + path
+    return [f for d in dirs for f in glob.glob(os.path.join(glob.escape(d), "*.jsonl"))], scope
 
 
 # ---------------------------------------------------------------- candidates
@@ -227,7 +337,7 @@ def cluster_prompts(turns, threshold):
     # ponytail: O(prompts x clusters); fine for thousands of prompts, use MinHash past ~50k.
     clusters = []
     for i, t in enumerate(turns):
-        toks = {stem(w) for w in normalize(t["prompt"])}
+        toks = set() if t.get("command") else {stem(w) for w in normalize(t["prompt"])}
         if len(toks) < 2:
             continue
         best = max(clusters, key=lambda c: jaccard(toks, c[0]), default=None)
@@ -299,7 +409,8 @@ def strip_cd(cmd):
 
 
 def build(idx, turns, gram, now):
-    sel = [turns[i] for i in idx]
+    sel = [turns[i] for i in sorted(set(idx))]  # a sequence can start twice in one turn
+    sessions = sorted({t["session"] for t in sel})
     seq = list(gram) if gram else consensus([t["tools"] for t in sel])
     words, first = collections.Counter(), {}
     for t in sel:
@@ -314,21 +425,28 @@ def build(idx, turns, gram, now):
     last = max(stamps) if stamps else None
     age = (now - last).total_seconds() / 86400 if last else 365
     actions = [s for s in seq if s not in INSPECT]
-    generic = not actions or {stem(w) for w in title_words} <= GENERIC
-    score = len(idx) * min(max(len(seq), 1), 8) * 0.5 ** (age / 30) * (0.3 if generic else 1.0)
+    if gram:
+        generic = len(set(actions) - EVERYDAY) < 2
+    else:
+        generic = not actions or {stem(w) for w in title_words} <= GENERIC
+    # distinct sessions, not occurrences: an edit/run loop repeats many times within one session
+    score = len(sessions) * min(max(len(seq), 1), 8) * 0.5 ** (age / 30) * (0.3 if generic else 1.0)
     prompts, seen = [], set()
     for t in sorted(sel, key=lambda t: t["ts"] or now, reverse=True):
         p = redact(" ".join(t["prompt"].split()))[:300]
         if p.lower() not in seen:
             seen.add(p.lower())
             prompts.append(p)
+    title = " ".join(title_words)
+    if NOSPACE.search(title):  # character pairs are not readable as a title
+        title = prompts[0][:60]
     cmds = collections.Counter(redact(strip_cd(c))[:200] for t in sel for c in t["commands"])
     files = collections.Counter(filter(None, (file_pattern(f, t["cwd"]) for t in sel for f in t["files"])))
     return {
-        "title_guess": " ".join(title_words) or "untitled workflow",
+        "title_guess": title or "untitled workflow",
         "source": "tool-sequence" if gram else "prompt-cluster",
         "count": len(idx),
-        "sessions": sorted({t["session"] for t in sel}),
+        "sessions": sessions,
         "example_prompts": prompts[:3],
         "typical_tool_sequence": seq,
         "commands_seen": [c for c, _ in cmds.most_common(5)],
@@ -337,6 +455,7 @@ def build(idx, turns, gram, now):
         "generic": generic,
         "score": round(score, 2),
         "_turns": set(idx),
+        "_cwds": {t["cwd"] for t in sel},  # main() turns this into existing_skills
     }
 
 
@@ -371,6 +490,89 @@ def whole_session(turns, now):
     return [c]
 
 
+def slash_commands(turns, min_count):
+    """Custom commands the user ran min_count+ times, most used first."""
+    runs = collections.defaultdict(list)
+    for t in turns:
+        if t.get("command"):
+            runs[t["command"]].append(t)
+    out = [{"command": c, "count": len(ts), "sessions": len({t["session"] for t in ts}),
+            "last_seen": max((t["ts"].date().isoformat() for t in ts if t["ts"]), default=None)}
+           for c, ts in runs.items() if len(ts) >= min_count]
+    return sorted(out, key=lambda c: (-c["count"], c["command"]))
+
+
+def installed_skills(config, cwds):
+    """Personal, plugin and project skills as dicts: name, where, path, plus
+
+    `_phrases`: a word set for the name and for each quoted trigger phrase
+    `_text`, `_code`: the whole file, and only its code blocks and `inline code`
+    `_cwds`: the session directories a project skill is available in, None for everywhere"""
+    found = {}  # path -> (where, cwds)
+    for f in glob.glob(os.path.join(glob.escape(config), "skills", "*", "SKILL.md")):
+        found[f] = ("personal", None)
+    cache, newest = os.path.join(glob.escape(config), "plugins", "cache"), {}
+    for f in glob.glob(os.path.join(cache, "*", "*", "*", "skills", "*", "SKILL.md")):
+        parts = f.split(os.sep)  # .../<marketplace>/<plugin>/<version>/skills/<skill>/SKILL.md
+        key = tuple(parts[-6:-4] + parts[-2:-1])
+        if key not in newest or os.path.getmtime(f) > os.path.getmtime(newest[key]):
+            newest[key] = f  # old versions stay in the cache
+    found.update((f, ("plugin", None)) for f in newest.values())
+    for cwd in filter(None, cwds):
+        for p in project_paths(cwd):
+            for f in glob.glob(os.path.join(glob.escape(p), ".claude", "skills", "*", "SKILL.md")):
+                where, dirs = found.setdefault(f, ("project", set()))
+                if where == "project":
+                    dirs.add(cwd)
+    skills = []
+    for f, (where, dirs) in found.items():
+        try:
+            with open(f, encoding="utf-8-sig", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        meta, body = parse(text)
+        meta, code = meta or {}, fenced(body)
+        name = meta.get("name") or os.path.basename(os.path.dirname(f))
+        phrases = [name.replace("-", " ")] + [next(g for g in m.groups() if g)
+                                              for m in QUOTED.finditer(meta.get("description", ""))]
+        sets = [{stem(w) for w in normalize(p)} for p in phrases]
+        skills.append({"name": name, "where": where, "path": f, "_cwds": dirs, "_text": " ".join(text.split()),
+                       "_code": "\n".join([body[i] for i in sorted(code)] + re.findall(r"`[^`\n]+`", text)),
+                       "_phrases": [x for x in sets if len(x) >= 2]})
+    return sorted(skills, key=lambda k: (k["name"], k["where"], k["path"]))
+
+
+def mentions(step, skill):
+    """Is this command in the skill's text? One-word commands (`go`, `date`) must be in its code."""
+    text = skill["_text"] if " " in step else skill["_code"]
+    # the plain check first: it is far faster and rules out most of the hundreds of plugin skills
+    return step in text and re.search(r"(?<![\w-])" + re.escape(step) + r"(?![\w-])", text)
+
+
+def matching_skills(cand, cwds, skills):
+    """Skills usable in cwds that may already cover the candidate.
+
+    match "words": all words of its name or of one trigger phrase are in at least half of the example prompts.
+    match "commands": its text has 2+ of the workflow's commands and more than half of them, at least one
+    of which is not a command that all kinds of workflows share."""
+    prompts = [{stem(w) for w in normalize(p)} for p in cand["example_prompts"]]
+    steps = {t[5:] for t in cand["typical_tool_sequence"] if t.startswith("Bash:") and t not in INSPECT | EVERYDAY}
+    out = []
+    for s in skills:
+        if s["_cwds"] is not None and not s["_cwds"] & cwds:
+            continue
+        if prompts and 2 * sum(any(ph <= p for ph in s["_phrases"]) for p in prompts) >= len(prompts):
+            match = "words"
+        else:
+            hits = {t for t in steps if mentions(t, s)}
+            if len(hits) < 2 or 2 * len(hits) <= len(steps) or hits <= SHARED:
+                continue
+            match = "commands"
+        out.append({"name": s["name"], "where": s["where"], "path": s["path"], "match": match})
+    return sorted(out, key=lambda s: s["match"] != "words")  # surer matches first
+
+
 def parse_since(s):
     m = re.fullmatch(r"(\d+)([dwm]?)", s.strip())
     if not m:
@@ -380,9 +582,10 @@ def parse_since(s):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--root", default="~/.claude/projects")
+    ap.add_argument("--root", default=os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "projects"),
+                    help="transcript directory (default: %(default)s)")
     ap.add_argument("--since", type=parse_since, default=60, help="e.g. 60d, 8w; 0 = all time")
-    ap.add_argument("--project", help="mine project dirs whose name contains this text")
+    ap.add_argument("--project", help="mine projects whose path contains this text")
     ap.add_argument("--all", action="store_true", help="mine every project, not just the current one")
     ap.add_argument("--session", help="'latest', a session id or a .jsonl path: mine that session only")
     ap.add_argument("--cwd", default=os.getcwd(), help="project directory for the default scope")
@@ -396,12 +599,12 @@ def main(argv=None):
     now = dt.datetime.now(dt.timezone.utc)
     cutoff = now - dt.timedelta(days=args.since) if args.since and not args.session else None
     stats = collections.Counter()
-    turns, sessions = [], 0
-    for f in files:
-        if cutoff and dt.datetime.fromtimestamp(os.path.getmtime(f), dt.timezone.utc) < cutoff:
-            continue
+    turns, sessions, seen = [], 0, set()
+    for f in sorted(files):
         try:
-            ts = parse_session(f, stats)
+            if cutoff and dt.datetime.fromtimestamp(os.path.getmtime(f), dt.timezone.utc) < cutoff:
+                continue
+            ts = parse_session(f, stats, seen)
         except OSError as e:
             stats["unreadable_files"] += 1
             print("skip %s: %s" % (f, e), file=sys.stderr)
@@ -410,8 +613,9 @@ def main(argv=None):
         turns += [t for t in ts if not cutoff or (t["ts"] or now) >= cutoff]
 
     report = {"scope": scope, "since_days": args.since, "sessions_scanned": sessions,
-              "prompts_scanned": len(turns), "lines_read": stats["lines"],
-              "bad_lines": stats["bad_lines"], "candidates": [], "warnings": []}
+              "prompts_scanned": sum(not t["command"] for t in turns), "lines_read": stats["lines"],
+              "bad_lines": stats["bad_lines"], "candidates": [],
+              "slash_commands": slash_commands(turns, args.min_count), "warnings": []}
     if not sessions:
         report["error"] = "no transcripts found for %s under %s (try --all or --since 0)" % (scope, args.root)
         print(json.dumps(report, indent=2))
@@ -427,6 +631,10 @@ def main(argv=None):
             report["warnings"].append(
                 "no workflow repeated %d+ times across 2+ sessions (threshold %.2f); try --min-count 2, "
                 "--threshold 0.3, --since 0, --all, or --session latest" % (args.min_count, args.threshold))
+    config = os.path.dirname(os.path.abspath(os.path.expanduser(args.root)))
+    skills = installed_skills(config, {t["cwd"] for t in turns})
+    for c in report["candidates"]:
+        c["existing_skills"] = matching_skills(c, c.pop("_cwds"), skills)
     print(json.dumps(report, indent=2))
     return 0
 

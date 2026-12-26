@@ -21,6 +21,9 @@ FAILURE_HEAD = re.compile(r"(?i)failure|troubleshoot|when (things|it) go(es)? wr
 BOUNDARY_HEAD = re.compile(r"(?i)out of scope|boundar|limitations?|when not to|do not use|don'?t use|non-goals|"
                            r"not for|\bscope\b")
 
+# Template text nobody filled in: `<describe the step>`. Not HTML, not `<target>`-style parameters.
+UNFILLED = re.compile(r"<(?:\.{3}|…|[A-Za-z](?=[^<>\n]*\s)[^<>\n=]*[^<>\n=/])>")
+
 
 def parse(text):
     """-> (frontmatter dict or None, body lines). Handles quoted values and > / | block scalars."""
@@ -44,14 +47,57 @@ def parse(text):
     return meta, lines[end + 1:]
 
 
+def yaml_problem(lines):
+    """Why the name/description lines are not the plain YAML they look like, or None."""
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), 0)
+    key, block = None, False
+    for ln in lines[1:end]:
+        m = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", ln)
+        if m:
+            key, val = m.group(1), m.group(2).strip()
+            block = val[:1] in ("|", ">", '"', "'")  # block scalar or quoted: free text allowed
+        else:
+            val = ln.strip()
+        if key not in ("name", "description") or block:
+            continue
+        if re.search(r":(\s|$)", val):
+            return "%s has an unquoted ': ', which is invalid YAML" % key
+        if re.search(r"\s#", val):
+            return "%s has an unquoted ' #', which YAML cuts off as a comment" % key
+        if m and val[:1] in tuple("[{&*!%@`"):
+            return "%s starts with %r, which needs quotes in YAML" % (key, val[0])
+    return None
+
+
+def fenced(body):
+    """Indexes of the lines inside ``` or ~~~ code blocks."""
+    out, mark = set(), None
+    for i, ln in enumerate(body):
+        m = re.match(r"^\s*(`{3,}|~{3,})(.*)$", ln)
+        if mark:
+            out.add(i)
+            if m and m.group(1).startswith(mark) and not m.group(2).strip():
+                mark = None
+        elif m:
+            out.add(i)
+            mark = m.group(1)
+    return out
+
+
 def sections(body):
-    """-> [(title, non-empty content lines)] for every markdown heading, content up to the next heading of same or higher level."""
+    """-> [(title, non-empty content lines)] for every markdown heading, content up to the next heading of same or higher level.
+
+    The document title (an H1 that comes first) and `# comments` in code blocks are not sections."""
+    code = fenced(body)
     heads = [(i, len(m.group(1)), m.group(2).strip())
-             for i, ln in enumerate(body) for m in [re.match(r"^(#{1,6})\s+(.*)$", ln)] if m]
+             for i, ln in enumerate(body) if i not in code for m in [re.match(r"^(#{1,6})\s+(.*)$", ln)] if m]
     out = []
     for n, (i, lvl, title) in enumerate(heads):
+        if n == 0 and lvl == 1:
+            continue
         stop = next((j for j, l2, _ in heads[n + 1:] if l2 <= lvl), len(body))
-        content = [ln for ln in body[i + 1:stop] if ln.strip() and not re.match(r"^#{1,6}\s", ln)]
+        content = [body[k] for k in range(i + 1, stop)
+                   if body[k].strip() and (k in code or not re.match(r"^#{1,6}\s", body[k]))]
         out.append((title, content))
     return out
 
@@ -72,10 +118,14 @@ def lint(text):
     secrets = find_secrets(text)
     filler = sorted({m.group(0).lower() for m in FILLER.finditer(desc)})
     n_body = len(body)
+    code = fenced(body)
+    prose = [desc] + [re.sub(r"`[^`]*`", "", ln) for i, ln in enumerate(body) if i not in code]
+    unfilled = UNFILLED.findall("\n".join(prose))
+    bad_yaml = yaml_problem(text.splitlines()) if meta is not None else None
 
     rules = [  # (id, weight, passed, reason, fix)
-        ("frontmatter", 5, meta is not None, "no YAML frontmatter",
-         "start the file with ---, name:, description:, ---"),
+        ("frontmatter", 5, meta is not None and not bad_yaml, bad_yaml or "no YAML frontmatter",
+         "put the value in quotes or a '>' block" if bad_yaml else "start the file with ---, name:, description:, ---"),
         ("name", 5, bool(re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name)) and len(name) <= 64,
          "name %r is not kebab-case" % name, "use lowercase words joined by hyphens, e.g. deploy-staging"),
         ("description-length", 10, 50 <= len(desc) <= 400, "description is %d chars" % len(desc),
@@ -97,7 +147,10 @@ def lint(text):
         ("no-filler", 5, not filler, "vague filler in description: %s" % ", ".join(filler),
          "replace vague words with the concrete task and trigger phrases"),
     ]
-    score = sum(w for _, w, ok, _, _ in rules if ok)
+    if unfilled:  # a penalty big enough to fail the default --min-score, outside the 100 points
+        rules.append(("unfilled", 25, False, "template text left in: %s" % ", ".join(sorted(set(unfilled))[:3]),
+                      "replace it with real content, or put a parameter in `backticks`"))
+    score = max(0, 100 - sum(w for _, w, ok, _, _ in rules if not ok))
     failed = [{"rule": r, "weight": w, "reason": why, "fix": fix} for r, w, ok, why, fix in rules if not ok]
     warnings = ["body is %d lines; aim for under 150 and move detail to references/" % n_body] if 150 < n_body <= 200 else []
     return {"score": score, "failed": failed, "warnings": warnings, "secrets": bool(secrets)}
@@ -111,9 +164,9 @@ def main(argv=None):
     args = ap.parse_args(argv)
     path = os.path.join(args.path, "SKILL.md") if os.path.isdir(args.path) else args.path
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:
             res = lint(fh.read())
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         print("cannot read %s: %s" % (path, e), file=sys.stderr)
         return 2
     res["passed"] = res["score"] >= args.min_score and not res["secrets"]  # a secret fails regardless of score
