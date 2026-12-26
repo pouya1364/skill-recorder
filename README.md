@@ -64,7 +64,7 @@ Run it before every commit that touches `plugin/`.
 
 Behaviour evals (`plugin/evals/`) check that the skill triggers on "what do I
 keep repeating" and "turn this into a skill", stays quiet on unrelated and
-near-miss requests, drafts a complete skill, and makes a small change to an
+near-miss requests, drafts a complete skill, and suggests a small change to an
 existing one. Each run uses an empty
 temporary home directory. They call the model and cost credits:
 

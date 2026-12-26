@@ -1,5 +1,5 @@
 ---
-description: The user's own skill does not fire on the words they type; expects a diagnosis and a small approved change.
+description: The user's own skill does not fire on the words they type; expects a diagnosis and a small suggested change.
 tags: [trigger, quality]
 max_turns: 15
 allowed_tools: [Read, Glob, Grep, Skill]
