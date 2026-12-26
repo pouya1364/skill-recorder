@@ -8,7 +8,8 @@ publisher has no server and receives no data from you or from Claude.
 Your local Claude Code transcripts: by default only the current project and
 the last 60 days, more only when you ask (for example "all projects").
 Transcripts can contain anything you typed or Claude read, including names,
-emails and code.
+emails and code. It also reads the skills in your personal and project skills
+folders, to find one that already covers a workflow.
 
 ## Where that goes
 
@@ -19,7 +20,7 @@ normal Claude Code conversation. The skill runs no package or script.
 
 ## What it writes
 
-Nothing until you approve the exact draft. Then one `SKILL.md` in your
+Nothing until you approve the exact text. Then one new or updated `SKILL.md` in your
 personal skills folder or your project's skills folder. It can contain
 example prompts from your sessions; Claude replaces anything that looks
 sensitive with a placeholder, so read the draft before you approve it.

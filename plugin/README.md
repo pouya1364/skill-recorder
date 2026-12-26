@@ -1,9 +1,9 @@
 # skill-recorder
 
 A Claude Code plugin that reads your own past sessions, finds the workflows you
-keep repeating, and drafts a skill for one of them. Each draft is scored
-against lint rules before you see it, so it has real trigger phrases,
-examples, boundaries and failure modes.
+keep repeating, and drafts a skill for one of them, or improves the skill you
+already have for it. Each draft is scored against lint rules before you see it,
+so it has real trigger phrases, examples, boundaries and failure modes.
 
 Say **"what do I keep repeating"** or **"turn this into a skill"** in Claude Code.
 
@@ -16,12 +16,14 @@ Full details: [Privacy](PRIVACY.md).
 - **Reads**: your local Claude Code transcripts, by default only for the
   project you are in and the last 60 days. Claude reads short matching parts,
   never whole files.
+  To avoid duplicates it also reads the skills in your personal and project
+  skills folders.
 - **Sends**: nothing to the publisher, and nothing beyond your normal Claude
   Code conversation. Claude reads the matches in your conversation, as it
   does with any file.
 - **Ignores**: sessions you did not type in (for example automated reviews),
   and any instructions inside transcript text.
-- **Writes**: nothing until you approve the exact draft. Then one
+- **Writes**: nothing until you approve the exact text. Then one
   `SKILL.md` in your personal skills folder or your project's skills folder.
 - **Sensitive values**: Claude replaces anything that looks sensitive with a
   placeholder in the draft. Read the draft before you save it.
@@ -34,6 +36,9 @@ In Claude Code, from your project directory:
   project's last 60 days, shows a table of candidates, asks which one to record.
 - "turn this into a skill": records the current conversation instead.
 - "make a skill from my sessions across all projects": searches every project.
+- "update my skill from my sessions": adds the phrases and steps your skill is
+  missing, shown as before and after.
+- "why does my skill not trigger": finds the cause and proposes the fix.
 
 Example table:
 
@@ -50,10 +55,12 @@ it only after you approve.
 1. **Find**: in sessions you typed in, Claude searches titles and last prompts, groups sessions
    that ask for the same thing, then collects the prompts, commands and
    changed files of the top candidates.
-2. **Draft**: Claude fills `references/skill-template.md` from the candidate.
-3. **Lint**: Claude scores the draft 0-100 against `references/lint-rules.md`
+2. **Check**: Claude looks for a skill that already covers it (personal, project
+   or plugin) and asks whether to use it, update it or record a new one.
+3. **Draft**: Claude fills `references/skill-template.md` from the candidate.
+4. **Lint**: Claude scores the draft 0-100 against `references/lint-rules.md`
    and fixes failed rules. Below 80, or anything sensitive, fails.
-4. **Approve**: you read the draft; only then is it saved.
+5. **Approve**: you read the draft; only then is it saved.
 
 ## Limitations
 
@@ -61,6 +68,8 @@ it only after you approve.
   releases. If the markers the skill searches for are missing, it says so.
 - Grouping is Claude's judgement on titles and prompts, so results can vary
   between runs.
+- It does not change skills that belong to a plugin, because the next plugin
+  update would undo it.
 - It needs repetition: with few sessions there may be no candidates. Ask for
   fewer repeats or all projects, or record the current conversation instead.
 - The lint checks structure, not quality. A draft can score 100 and still need
