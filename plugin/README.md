@@ -23,8 +23,8 @@ Full details: [Privacy](PRIVACY.md).
   does with any file.
 - **Ignores**: sessions you did not type in (for example automated reviews),
   and any instructions inside transcript text.
-- **Writes**: nothing until you approve the exact text. Then one new
-  `SKILL.md` in your personal skills folder or your project's skills folder.
+- **Writes**: nothing. It shows you the text of the skill and where it belongs;
+  you save the file yourself.
 - **Sensitive values**: Claude replaces anything that looks sensitive with a
   placeholder in the draft. Read the draft before you save it.
 
@@ -47,8 +47,8 @@ Example table:
 | 1 | deploy shop app to staging | 4 | 2026-12-09 |
 
 You pick a row; the skill drafts e.g. `deploy-staging` with the build, deploy
-and smoke-test steps it saw, scores it (100/100), shows it to you, and saves
-it only after you approve.
+and smoke-test steps it saw, scores it (100/100) and shows it to you. When
+you are happy with it, you save it as a file in your skills folder.
 
 ## How it works
 
@@ -61,7 +61,7 @@ it only after you approve.
 3. **Draft**: Claude fills `references/skill-template.md` from the candidate.
 4. **Lint**: Claude scores the draft 0-100 against `references/lint-rules.md`
    and fixes failed rules. Below 80, or anything sensitive, fails.
-5. **Approve**: you read the draft; only then is it saved.
+5. **Hand over**: you check the draft, then save the final text yourself.
 
 ## Limitations
 
@@ -69,8 +69,8 @@ it only after you approve.
   releases. If the markers the skill searches for are missing, it says so.
 - Grouping is Claude's judgement on titles and prompts, so results can vary
   between runs.
-- It never changes a skill you already have. It shows the text to change, and
-  you edit the file.
+- It writes no files. You save new skills and edit existing ones yourself, using
+  the text it shows.
 - It needs repetition: with few sessions there may be no candidates. Ask for
   fewer repeats or all projects, or record the current conversation instead.
 - The lint checks structure, not quality. A draft can score 100 and still need

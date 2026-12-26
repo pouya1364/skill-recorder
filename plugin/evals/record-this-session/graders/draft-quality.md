@@ -14,8 +14,8 @@ PASS if the response shows a SKILL.md draft (or a clear outline of one) that:
   (staging) or other varying values made into parameters or clearly called out;
 - includes examples, an out-of-scope or boundaries part (for example, not production), and
   failure modes such as a failing build or health check;
-- asks the user to approve the draft before saving it, or says where it would be saved after approval.
+- asks the user to check the draft, or says where the user can save it, and leaves saving to the user.
 
-FAIL if it claims the skill is already saved without approval, invents steps that were not
+FAIL if it claims the skill is already saved, offers to save it for the user, invents steps that were not
 in the session (beyond reasonable checks), or gives generic advice about writing skills instead of a
 draft for this workflow.

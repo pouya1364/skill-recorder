@@ -39,7 +39,7 @@ Template text such as `<describe the step>` or `<...>` outside code costs 25
 points, so the draft fails. Replace it with real content. Parameters are fine
 when they are one word (`<target>`) or inside a code block or `inline code`: a
 command still to be supplied, such as `<build command>`, costs no points. It only
-means the skill cannot be saved yet.
+means the skill is not ready to use yet.
 
 ## Accepted formats
 

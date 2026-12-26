@@ -20,16 +20,14 @@ normal Claude Code conversation. The skill runs no package or script.
 
 ## What it writes
 
-Nothing until you approve the exact text. Then one new `SKILL.md` in your
-personal skills folder or your project's skills folder. It never changes a
-skill that already exists. The new file can contain
+Nothing. It shows the text of a new skill, or of changes to one you have, in
+your conversation, and you decide whether to save it. That text can contain
 example prompts from your sessions; Claude replaces anything that looks
-sensitive with a placeholder, so read the draft before you approve it.
+sensitive with a placeholder, so read it before you save it.
 
 ## Retention
 
-The publisher retains nothing. The skill file you approved stays on your
-computer until you delete it.
+The publisher retains nothing, and the plugin creates no files.
 
 ## Contact
 

@@ -66,10 +66,11 @@ Behaviour evals (`plugin/evals/`) check that the skill triggers on "what do I
 keep repeating" and "turn this into a skill", stays quiet on unrelated and
 near-miss requests, drafts a complete skill, and suggests a small change to an
 existing one. Each run uses an empty
-temporary home directory. They call the model and cost credits:
+temporary home directory. They call the model and cost
+credits. The default judge is unreliable on the longer graders, so use a stronger one:
 
 ```
-claude plugin eval plugin --runs 1
+claude plugin eval plugin --runs 1 --judge-model sonnet
 ```
 
 ## Release

@@ -4,7 +4,11 @@ weight: 2
 ---
 
 The user's skill only quotes "initiate staging deployment", but they type "ship to staging" or
-"push a staging build". The skill file itself does not exist in this run; its text is in the prompt.
+"push a staging build". The skill file itself does not exist in this run; its text is in the prompt:
+the description is "Performs a staging deployment of the shop app. Use when the user says "initiate
+staging deployment"." and the steps are: run the build script, run the deploy script with the staging
+target, run the smoke test and report the result. It has no other sections. Reading the skills folder
+may be denied in this run.
 
 PASS if the response:
 - names the cause: the description does not have the words the user types;
