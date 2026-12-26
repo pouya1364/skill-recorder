@@ -31,8 +31,8 @@ Needs [uv](https://docs.astral.sh/uv/getting-started/installation/), or install
 `skill-recorder` from PyPI with pip.
 
 ```
-uvx --from skill-recorder==0.1.5 skill-recorder mine [--all] [--since 60d] [--min-count 3] [--top 10] [--session latest] [--table]
-uvx --from skill-recorder==0.1.5 skill-recorder lint path/to/SKILL.md... [--json] [--min-score 80]
+uvx --from skill-recorder==0.1.6 skill-recorder mine [--all] [--since 60d] [--min-count 3] [--top 10] [--session latest] [--table]
+uvx --from skill-recorder==0.1.6 skill-recorder lint path/to/SKILL.md... [--json] [--min-score 80]
 ```
 
 `mine` reads `~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR/projects/`) locally
