@@ -511,12 +511,15 @@ def installed_skills(config, cwds):
     found = {}  # path -> (where, cwds)
     for f in glob.glob(os.path.join(glob.escape(config), "skills", "*", "SKILL.md")):
         found[f] = ("personal", None)
-    cache, newest = os.path.join(glob.escape(config), "plugins", "cache"), {}
-    for f in glob.glob(os.path.join(cache, "*", "*", "*", "skills", "*", "SKILL.md")):
-        parts = f.split(os.sep)  # .../<marketplace>/<plugin>/<version>/skills/<skill>/SKILL.md
-        key = tuple(parts[-6:-4] + parts[-2:-1])
+    plugins, newest = os.path.join(glob.escape(config), "plugins"), {}
+    # cache/<marketplace>/<plugin>/<version>/skills/<skill>/SKILL.md, and for plugins synced from
+    # the user's account synced/<account>/<plugin>[~g<copy>]/skills/<skill>/SKILL.md
+    for f in (glob.glob(os.path.join(plugins, "cache", "*", "*", "*", "skills", "*", "SKILL.md"))
+              + glob.glob(os.path.join(plugins, "synced", "*", "*", "skills", "*", "SKILL.md"))):
+        parts = os.path.relpath(f, os.path.join(config, "plugins")).split(os.sep)
+        key = (*parts[:2], re.sub(r"~g\d+$", "", parts[2]), parts[-2])
         if key not in newest or os.path.getmtime(f) > os.path.getmtime(newest[key]):
-            newest[key] = f  # old versions stay in the cache
+            newest[key] = f  # old versions and copies stay on disk
     found.update((f, ("plugin", None)) for f in newest.values())
     for cwd in filter(None, cwds):
         for p in project_paths(cwd):

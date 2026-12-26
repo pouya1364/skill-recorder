@@ -319,6 +319,15 @@ class SmallRunsTest(unittest.TestCase):
             self.assertEqual(got, [[("deploy-app", "plugin", plugin), ("deploy-staging", "personal", personal),
                                     ("deploy-staging", "project", local), ("shipper", "personal", by_phrase)]])
 
+    def test_existing_skill_from_synced_plugin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = self.add_skill(tmp, "cfg/plugins/synced/me/ops/skills", "deploy-app")
+            os.utime(os.path.join(tmp, old), (1, 1))
+            new = self.add_skill(tmp, "cfg/plugins/synced/me/ops~g2/skills", "deploy-app")
+            other = self.add_skill(tmp, "cfg/plugins/synced/me/web/skills", "deploy-shop")
+            got = self.existing(tmp, {os.path.join(tmp, "shop"): "abc"}, "--cwd", os.path.join(tmp, "shop"))
+            self.assertEqual(got, [[("deploy-app", "plugin", new), ("deploy-shop", "plugin", other)]])
+
     def test_project_skill_of_another_project_does_not_match(self):
         with tempfile.TemporaryDirectory() as tmp:
             a, b, c = (os.path.join(tmp, x) for x in ("a", "b", "c"))
