@@ -32,7 +32,7 @@ Needs [uv](https://docs.astral.sh/uv/getting-started/installation/), or install
 
 ```
 uvx --from skill-recorder==0.1.4 skill-recorder mine [--all] [--since 60d] [--min-count 3] [--top 10] [--session latest]
-uvx --from skill-recorder==0.1.4 skill-recorder lint path/to/SKILL.md [--json] [--min-score 80]
+uvx --from skill-recorder==0.1.4 skill-recorder lint path/to/SKILL.md... [--json] [--min-score 80]
 ```
 
 `mine` reads `~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR/projects/`) locally
@@ -43,6 +43,8 @@ or a trigger phrase; `"commands"` is weaker: the skill mentions most of the same
 commands. `slash_commands` counts the custom commands you run. Known secret
 formats are replaced with `[REDACTED]`; check the output before you share it.
 `lint` scores a SKILL.md 0-100 and exits 1 below `--min-score` or on any secret.
+Give it several paths or a folder of skills (`lint ~/.claude/skills`) to check them
+all; it also warns about missing files and trigger phrases that two skills share.
 
 ## Development
 

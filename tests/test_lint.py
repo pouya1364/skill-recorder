@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -115,6 +116,60 @@ class LintTest(unittest.TestCase):
             self.assertEqual((res["score"], [f["rule"] for f in res["failed"]]), (75, ["unfilled"]), left)
         for fine in ("Run `deploy <target env>`", "deploy to <target>", '<img src="a b">', "<br />", "```\nx <your id>\n```", "a < b and c > d"):
             self.assertEqual(failed(GOOD + "\n" + fine + "\n"), set(), fine)
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ls.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    @staticmethod
+    def skill(root, name, text=GOOD):
+        os.makedirs(os.path.join(root, name))
+        path = os.path.join(root, name, "SKILL.md")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return path
+
+    def test_folder_of_skills_and_clashes(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.skill(d, "a")
+            b = self.skill(d, "b", GOOD.replace('"ship to staging", "run the smoke test", or', '"Ship to staging!", "b one", "b two", or')
+                           .replace('"deploy to staging"', '"b three"').replace('"push a staging build"', '"b four"'))
+            code, out, _ = self.run_main(d)
+            self.assertEqual((code, out.count("PASS"), out.count("CLASH")), (0, 2, 1), out)
+            self.assertIn("2 of 2 skills pass", out)
+            data = json.loads(self.run_main(d, a, "--json")[1])  # `a` given twice counts once
+            self.assertEqual(data["clashes"], [{"phrase": "ship to staging", "paths": [a, b]}])
+            self.assertEqual(len(data["skills"]), 2)
+            self.assertEqual(json.loads(self.run_main(a, "--json")[1])["score"], 100)  # one skill: same shape as before
+            self.assertEqual(json.loads(self.run_main(os.path.dirname(a), "--json")[1])["path"], a)
+            self.skill(d, "c", "no frontmatter")
+            self.assertEqual(self.run_main(d)[0], 1)
+            code, out, err = self.run_main(a, os.path.join(d, "nope"))
+            self.assertEqual((code, "PASS" in out, "cannot read" in err), (2, True, True))
+            os.makedirs(os.path.join(d, "empty"))
+            self.assertEqual(self.run_main(os.path.join(d, "empty"))[0], 2)
+
+    def test_missing_files_are_warned(self):
+        text = GOOD + """
+See [a](references/a.md#part), [b](references/b%20c.md), `references/gone.md` and `<skill-dir>/scripts/run.sh`.
+Fine: [web](https://x.io/a.md), [mail](mailto:a@b.c), [here](#steps), [t](references/<topic>.md), `[x](code.md)`.
+```
+[x](references/in-code.md)
+```
+"""
+        with tempfile.TemporaryDirectory() as d:
+            path = self.skill(d, "a", text)
+            os.makedirs(os.path.join(d, "a", "references"))
+            for name in ("a.md", "b c.md"):
+                open(os.path.join(d, "a", "references", name), "w").close()
+            code, out, _ = self.run_main(path, "--json")
+            self.assertEqual((code, json.loads(out)["warnings"]), (0, ["missing file: references/gone.md", "missing file: scripts/run.sh"]))
+
+    def test_near_identical_triggers_count_once(self):
+        text = GOOD.replace('"ship to staging", "run the smoke test", or "push a staging build"', '"Deploy to staging!", "deploy to  staging", or "deploy, to staging"')
+        self.assertEqual(failed(text), {"triggers"})
 
     def test_placeholder_key_passes(self):
         self.assertEqual(failed(GOOD + "\nexport API_KEY=YOUR_API_KEY\n"), set())

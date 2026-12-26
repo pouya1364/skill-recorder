@@ -3,10 +3,13 @@
 Rules and weights are documented in plugin/skills/skill-recorder/references/lint-rules.md. Stdlib only.
 """
 import argparse
+import collections
+import glob
 import json
 import os
 import re
 import sys
+from urllib.parse import unquote
 
 from .redact import find_secrets
 
@@ -102,6 +105,36 @@ def sections(body):
     return out
 
 
+def trigger_phrases(desc):
+    """Quoted phrases in a description; case and punctuation do not make a phrase different."""
+    phrases = (re.sub(r"[\W_]+", " ", next(g for g in m.groups() if g)).strip().lower() for m in QUOTED.finditer(desc))
+    return {p for p in phrases if p}
+
+
+LINK = re.compile(r"\[[^\]\n]*\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)")
+SKILL_FILE = re.compile(r"`(?:<skill-dir>/|\./)?((?:references|scripts|assets)/[\w./-]+\.\w+)`")
+
+
+def missing_files(text, folder):
+    """Files the skill links to, or names as `references/x.md`, that are not in its folder."""
+    _, body = parse(text)
+    code = fenced(body)
+    prose = "\n".join(ln for i, ln in enumerate(body) if i not in code)
+    names = SKILL_FILE.findall(prose)
+    for target in LINK.findall(re.sub(r"`[^`\n]*`", "", prose)):
+        target = target.split("#")[0].split("?")[0]
+        if target and not re.match(r"[a-z][a-z0-9+.-]*:|/|~", target, re.I) and not re.search(r"[<>{}$*]|\.\.\.", target):
+            names.append(unquote(target))
+    return sorted({n for n in names if not os.path.exists(os.path.join(folder, n))})
+
+
+def find_skills(path):
+    """SKILL.md files for a path: the file, a skill's folder, or a folder of skills."""
+    if not os.path.isdir(path) or os.path.isfile(os.path.join(path, "SKILL.md")):
+        return [os.path.join(path, "SKILL.md") if os.path.isdir(path) else path]
+    return sorted(glob.glob(os.path.join(glob.escape(path), "*", "SKILL.md")))
+
+
 def has_section(secs, pattern):
     return any(pattern.search(t) and c for t, c in secs)
 
@@ -110,7 +143,7 @@ def lint(text):
     meta, body = parse(text)
     desc = (meta or {}).get("description", "")
     name = (meta or {}).get("name", "")
-    triggers = {next(g for g in m.groups() if g).strip().lower() for m in QUOTED.finditer(desc)}
+    triggers = trigger_phrases(desc)
     when = WHEN.search(desc)
     what_words = len(QUOTED.sub(" ", desc[: when.start()] if when else desc).split())
     secs = sections(body)
@@ -156,28 +189,56 @@ def lint(text):
     return {"score": score, "failed": failed, "warnings": warnings, "secrets": bool(secrets)}
 
 
+def report(res):
+    print("%s: %d/100 %s" % (res["path"], res["score"], "PASS" if res["passed"] else "FAIL"))
+    for f in res["failed"]:
+        print("  FAIL %-18s -%-3d %s -> %s" % (f["rule"], f["weight"], f["reason"], f["fix"]))
+    for w in res["warnings"]:
+        print("  WARN %s" % w)
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Lint a SKILL.md")
-    ap.add_argument("path", help="SKILL.md or the directory that contains it")
-    ap.add_argument("--json", action="store_true")
+    ap = argparse.ArgumentParser(description="Lint one or more SKILL.md files")
+    ap.add_argument("path", nargs="+", help="SKILL.md, a skill's folder, or a folder of skills")
+    ap.add_argument("--json", action="store_true", help="one object for one skill, else {skills, clashes}")
     ap.add_argument("--min-score", type=int, default=80)
     args = ap.parse_args(argv)
-    path = os.path.join(args.path, "SKILL.md") if os.path.isdir(args.path) else args.path
-    try:
-        with open(path, encoding="utf-8-sig") as fh:
-            res = lint(fh.read())
-    except (OSError, UnicodeDecodeError) as e:
-        print("cannot read %s: %s" % (path, e), file=sys.stderr)
-        return 2
-    res["passed"] = res["score"] >= args.min_score and not res["secrets"]  # a secret fails regardless of score
-    res.update(path=path, min_score=args.min_score)
+    results, owners, unreadable = [], collections.defaultdict(list), False
+    for arg in args.path:
+        found = find_skills(arg)
+        if not found:
+            print("no SKILL.md in %s or its subfolders" % arg, file=sys.stderr)
+            unreadable = True
+        for path in found:
+            if any(os.path.abspath(path) == os.path.abspath(r["path"]) for r in results):
+                continue
+            try:
+                with open(path, encoding="utf-8-sig") as fh:
+                    text = fh.read()
+            except (OSError, UnicodeDecodeError) as e:
+                print("cannot read %s: %s" % (path, e), file=sys.stderr)
+                unreadable = True
+                continue
+            res = lint(text)
+            res["warnings"] += ["missing file: %s" % n for n in missing_files(text, os.path.dirname(path))]
+            res["passed"] = res["score"] >= args.min_score and not res["secrets"]  # a secret fails regardless of score
+            res.update(path=path, min_score=args.min_score)
+            results.append(res)
+            for t in trigger_phrases((parse(text)[0] or {}).get("description", "")):
+                owners[t].append(path)
+    clashes = [{"phrase": t, "paths": p} for t, p in sorted(owners.items()) if len(p) > 1]
+    first = args.path[0]
+    single = len(args.path) == 1 and (not os.path.isdir(first) or os.path.isfile(os.path.join(first, "SKILL.md")))
     if args.json:
-        print(json.dumps(res, indent=2))
+        if results or not single:
+            print(json.dumps(results[0] if single else {"skills": results, "clashes": clashes}, indent=2))
     else:
-        print("%s: %d/100 %s" % (path, res["score"], "PASS" if res["passed"] else "FAIL"))
-        for f in res["failed"]:
-            print("  FAIL %-18s -%-3d %s -> %s" % (f["rule"], f["weight"], f["reason"], f["fix"]))
-        for w in res["warnings"]:
-            print("  WARN %s" % w)
-    return 0 if res["passed"] else 1
-
+        for res in results:
+            report(res)
+        for c in clashes:
+            print("CLASH \"%s\" is a trigger of: %s" % (c["phrase"], ", ".join(c["paths"])))
+        if not single:
+            print("%d of %d skills pass" % (sum(r["passed"] for r in results), len(results)))
+    if unreadable:
+        return 2
+    return 0 if all(r["passed"] for r in results) else 1
