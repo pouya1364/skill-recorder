@@ -22,6 +22,8 @@ FAKE_GH = "ghp" + "_" + "x1Y2" * 9
 FAKE_ANT = "sk-" + "ant-api03-" + "q7W8" * 5
 FAKE_OPENAI = "sk-" + "f4K5" * 6
 FAKE_PASSWORD = "hun" + "ter2" * 3
+FAKE_SHORT = "ab" + "12"
+FAKE_WORDS = "correct" + "horsebattery"  # letters only: digits would hide it from titles
 FAKE_BEARER = "z9" * 14
 FAKE_AWS = "AK" + "IA" + "QWERTYUIOPASDFGH"
 
@@ -338,7 +340,7 @@ class SmallRunsTest(unittest.TestCase):
         self.assertEqual(rep["prompts_scanned"], 1)
 
     def test_secret_not_in_title_or_sequence(self):
-        secret = "correct" + "horsebattery"
+        secret = FAKE_WORDS
         lines = [human("deploy staging password: " + secret, ts(1)),
                  tool("Bash", ts(1), command='PASSWORD="my %s" ./deploy.sh' % secret)]
         rep, out = self.mine({"a": lines, "b": lines, "c": lines})
@@ -386,7 +388,7 @@ class HelpersTest(unittest.TestCase):
             "cat a.yml | kubectl apply -f - 2>&1 | tail -5": ["kubectl apply"],
             "(cd x && npm test)": ["npm test"],
             # quotes, comments and heredocs are not commands
-            'PASSWORD="my topsecretvalue" ./x.sh': ["x.sh"],
+            'PASSWORD="my %s" ./x.sh' % FAKE_PASSWORD: ["x.sh"],
             'echo "a; rm b"': [],
             "# don't stop\nnpm test # it's fine\ngit push": ["npm test", "git push"],
             'git commit -m "$(cat <<\'EOF\'\nit\'s; rm x (y)\nEOF\n)" && git push': ["git commit", "git push"],
@@ -414,7 +416,7 @@ class HelpersTest(unittest.TestCase):
                      'PASSWORD="two ' + v + '"', '{\\"api_key\\":\\"' + v + '\\"}'):
             self.assertNotIn(v, redact(text), text[:20])
             self.assertTrue(find_secrets(text), text[:20])
-        self.assertEqual(redact("password: ab12"), "password: [REDACTED]")
+        self.assertEqual(redact("password: " + FAKE_SHORT), "password: [REDACTED]")
 
     def test_placeholders_are_not_secrets(self):
         for text in ("API_KEY=YOUR_API_KEY", "`API_KEY=your-key-here`", "TOKEN=$GITHUB_TOKEN", 'TOKEN="${X}"',
