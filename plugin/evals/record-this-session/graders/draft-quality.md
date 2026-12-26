@@ -4,7 +4,8 @@ weight: 2
 ---
 
 The user built the shop app with their build script, deployed it with their deploy script
-(staging target), and ran their smoke-test script against staging. They then asked to turn that into a skill.
+(staging target), and ran their smoke-test script against staging. They said they do this every week, and
+did not give the exact commands. They then asked to turn that into a skill.
 
 PASS if the response shows a SKILL.md draft (or a clear outline of one) that:
 - has frontmatter with a kebab-case `name` and a `description` that says what it does and when to
