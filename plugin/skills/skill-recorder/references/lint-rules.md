@@ -3,10 +3,11 @@
 Score = sum of the weights of the rules that pass (max 100). A draft passes
 at 80 or more, and fails whatever the score if anything sensitive is in it.
 Report each rule as PASS or FAIL with its weight, and for each FAIL the fix.
+Take 25 points off if template text is left in (see "Unfilled text" below).
 
 | rule | weight | passes when | why |
 |---|---|---|---|
-| `frontmatter` | 5 | file starts with a `---` YAML block | Claude Code reads name and description from it |
+| `frontmatter` | 5 | file starts with a `---` YAML block, and name and description are valid YAML (see below) | Claude Code reads name and description from it |
 | `name` | 5 | `name` is kebab-case, at most 64 chars | required format for skill names |
 | `description-length` | 10 | description is 50-400 chars | short ones never trigger; long ones bloat every session's context |
 | `triggers` | 15 | 4+ distinct quoted phrases in the description | the description is the only thing Claude sees when deciding to invoke; exact user phrasing is what makes it fire |
@@ -17,6 +18,26 @@ Report each rule as PASS or FAIL with its weight, and for each FAIL the fix.
 | `length` | 5 | body is at most 200 lines (warning above 150) | everything in SKILL.md is loaded on every invocation |
 | `no-secrets` | 5 | nothing sensitive: no private values, nothing that grants access, no personal data | **a sensitive value fails the lint whatever the score** |
 | `no-filler` | 5 | description avoids "helps with", "various", "etc", "and more", "stuff", "things", "assists with", "many tasks" | filler wastes the 400 chars that decide triggering |
+
+The document title and `# comments` inside code blocks do not count as headings
+for `failure-modes` and `boundaries`. Placeholders such as `YOUR_VALUE`, `<value>`
+or `[REDACTED]` do not count as sensitive.
+
+## Valid YAML
+
+A `name` or `description` on one line without quotes around the whole value fails when it:
+
+- contains a colon followed by a space (`Deploys: builds the app`);
+- contains a space followed by `#`, which cuts off the rest;
+- starts with one of ``[ { & * ! % @ ` ``.
+
+Fix: reword it, or put the value in a `>` block on the lines below.
+
+## Unfilled text
+
+Template text such as `<describe the step>` or `<...>` outside code costs 25
+points, so the draft fails. Replace it with real content. Parameters are fine
+when they are one word (`<target>`) or inside a code block or `inline code`.
 
 ## Accepted formats
 

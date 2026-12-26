@@ -47,6 +47,9 @@ Output: <...>
   words they actually type ("deploy to staging", not "initiate a staging
   deployment"). Four or more, each in double quotes.
 - **Description** stays between 50 and 400 characters: what, then "Use when".
+  No colon followed by a space and no space followed by `#`: both break it.
+- **Leave no template text**: every `<...>` with words in it is replaced or its
+  line removed. Only parameters inside commands stay, e.g. `<target>`.
 - **Commands**: copy from the sessions, drop `cd` prefixes, replace paths,
   versions, branch names and ids that vary between runs with `<placeholders>`.
   Never copy a sensitive value; write a `<placeholder>` instead.
