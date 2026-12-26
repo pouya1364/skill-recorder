@@ -54,9 +54,8 @@ keep result counts small:
    | # | workflow | sessions | last seen |
    |---|---|---|---|
 
-   Mark generic ones ("fix bug", "review this") as weak. If the user asks
-   about slash commands, list the ones they repeat with the same columns;
-   each already is a command or skill, so do not offer to record it.
+   Mark generic ones ("fix bug", "review this") as weak. If asked about slash
+   commands, list the repeated ones the same way, but do not offer to record them.
 
    If the user means the work just done ("turn this into a skill", "from this
    session"), use the current conversation instead and skip the table.
@@ -66,17 +65,22 @@ keep result counts small:
    user's personal skills folder and this project's skills folder. Compare
    what they do, their trigger phrases and their commands, not only names. If
    one covers the workflow, wholly or partly, say which and where it is
-   (personal, project or plugin), then ask: use it as it is, update it, or
-   record a separate one. If none does, say so in one line and go on.
-
-   **To update one**, follow "Updating a skill" below instead of step 3.
+   (personal, project or plugin), then ask: use it as it is, update it (see
+   "Updating a skill" below), or record a separate one. If none does, say so
+   in one line and go on.
 
 3. **Draft.** Fill `<skill-dir>/references/skill-template.md` from the
    candidate's real prompts, commands and files. Replace anything sensitive
    (personal data, private values, anything that grants access) with a
-   `<placeholder>`. If a step's purpose or a varying parameter is unclear, ask
-   the user instead of guessing. Write the draft to a scratch directory, not
-   into any skills folder.
+   `<placeholder>`. Keep the draft in your reply or a scratch directory.
+
+   **Always show a full draft first, even when details are missing.** Never
+   invent a command: write it as a placeholder in code, e.g. `<build command>`.
+   Take trigger phrases from the user's own words and close variants. Add no
+   checks, retries, conditions or results that the user or the sessions did not
+   show; for an unknown failure write only "<step> fails: stop and report it".
+   Below the draft, ask at most three short questions about what is missing,
+   then ask plainly: "Do you approve this draft, or what should change?"
 
 4. **Lint.** Score the draft against every rule in
    `<skill-dir>/references/lint-rules.md`, fix each failed rule and score
@@ -85,7 +89,8 @@ keep result counts small:
 
 5. **Approve.** Show the full draft and the score per rule. Ask where it
    goes: the user's personal skills folder (all projects) or this project's
-   skills folder. Write it only after the user approves this exact text. If a
+   skills folder. Write it only after the user approves this exact text and no
+   step still has a placeholder for a command the user has to supply. If a
    skill with that name exists, ask before overwriting.
 
 6. **Check it triggers.** Tell the user to start a fresh session and type one
@@ -135,20 +140,15 @@ Output: its description says "staging deployment" but the user types "ship to st
 
 ## Failure modes
 
-- **No transcripts for this project**: say so, then offer other projects or
-  the current conversation.
+- **No transcripts here**: offer other projects or the current conversation.
 - **Format changed** (files exist but no `"aiTitle"` or `"kind":"human"`
   matches): read the first 30 lines of the newest file to learn the layout,
   and tell the user the transcript format seems to have changed.
-- **Too few repeats**: suggest 2 sessions instead of 3, other projects, a
-  longer period, or the current conversation.
-- **Results too large**: narrow to the 20 newest sessions, or one candidate
-  at a time.
-- **Candidate too generic** (titles like "fix bug"): say so and suggest a
-  more specific candidate; generic skills never trigger well.
-- **Two skills claim the same phrase**: show both descriptions and ask which one
-  should have it; change only that phrase.
+- **Too few repeats**: suggest 2 sessions, other projects or a longer period.
+- **Results too large**: narrow to the 20 newest sessions or one candidate.
+- **Candidate too generic** ("fix bug"): suggest a more specific one.
+- **Two skills claim the same phrase**: ask which one should have it.
 - **Sensitive value in a prompt or command**: write a `<placeholder>` in the
   draft and never copy the value.
-- **Draft keeps failing lint**: usually too few real trigger phrases. Ask the
-  user how they would phrase the request and quote those words.
+- **Draft keeps failing lint**: ask the user how they would phrase the request
+  and quote those words.

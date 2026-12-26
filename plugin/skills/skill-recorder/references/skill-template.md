@@ -2,7 +2,8 @@
 
 Fill every `<...>` from the chosen candidate: the user's prompts, the
 commands Claude ran and the files it changed in those sessions. Never
-invent steps or commands that are not in the candidate; ask the user instead.
+invent steps or commands that are not in the candidate: put a placeholder such as
+`<build command>` in the draft, and ask the user for it below the draft.
 
 ```markdown
 ---
@@ -37,7 +38,7 @@ Output: <...>
 
 ## Failure modes
 
-- <Symptom seen or likely, e.g. "smoke test returns 502">: <fix, e.g. "wait 30s, retry once, then report">.
+- <Symptom seen or likely, e.g. "smoke test returns 502">: <what the user did about it, else "stop and report it">.
 - <Missing prerequisite>: <how to detect it and what to tell the user>.
 ```
 
@@ -49,13 +50,16 @@ Output: <...>
 - **Description** stays between 50 and 400 characters: what, then "Use when".
   No colon followed by a space and no space followed by `#`: both break it.
 - **Leave no template text**: every `<...>` with words in it is replaced or its
-  line removed. Only parameters inside commands stay, e.g. `<target>`.
+  line removed. Only parameters inside commands stay, e.g. `<target>`, and
+  `<build command>` until the user supplies it.
 - **Commands**: copy from the sessions, drop `cd` prefixes, replace paths,
   versions, branch names and ids that vary between runs with `<placeholders>`.
   Never copy a sensitive value; write a `<placeholder>` instead.
-- **Examples**: two or three real prompt/result pairs. Redacted.
-- **Failure modes**: from errors seen in the sessions when available; else the
-  obvious ones (missing tool, access denied, wrong directory).
+- **Examples**: two or three real prompt/result pairs. Redacted. If only one run
+  is known, vary the prompt, not the result.
+- **Failure modes**: from errors seen in the sessions when available; else one
+  line per step, "<step> fails: stop and report it". No invented fixes, retries
+  or checks.
 - **Length**: body under 150 lines. Anything longer (reference tables, long
   checklists) goes in `references/<topic>.md`, linked from the step that
   needs it.
