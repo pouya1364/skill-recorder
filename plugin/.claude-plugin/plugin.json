@@ -1,6 +1,6 @@
 {
   "name": "skill-recorder",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Finds workflows you repeat in your Claude Code sessions and drafts linted skills from them, or improves the ones you have. No code, nothing sent to the publisher.",
   "author": {
     "name": "pouya1364",
