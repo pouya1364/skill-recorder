@@ -178,6 +178,28 @@ class MinerTest(unittest.TestCase):
         self.assertEqual((code, len(cand), cand[0]["source"]), (0, 1, "session"))
         self.assertIn("Bash:deploy.sh", cand[0]["typical_tool_sequence"])
 
+    def test_table(self):
+        code, out = self.run_main("--root", self.root, "--cwd", CWD, "--table")
+        lines = out.splitlines()
+        self.assertEqual(code, 0)
+        self.assertIn("last 60 days (sessions: 8, prompts: 7)", lines[0])
+        self.assertRegex(lines[2], r"^#  workflow +sessions  last seen +existing skill$")
+        self.assertRegex(lines[3], r"^1  .*deploy.* 4 +%s  -$" % (NOW - dt.timedelta(days=1)).date().isoformat())
+        self.assertNotIn(FAKE_GH, out)
+        code, out = self.run_main("--root", self.root, "--cwd", "/nowhere", "--table")
+        self.assertEqual((code, out.startswith("no transcripts found")), (2, True))
+
+    def test_table_details(self):
+        cand = {"title_guess": "デプロイ", "generic": True, "sessions": ["a"], "last_seen": None,
+                "existing_skills": [{"name": "x", "match": "words"}, {"name": "y", "match": "commands"}]}
+        rep = {"scope": "s", "since_days": 0, "sessions_scanned": 1, "prompts_scanned": 2, "candidates": [cand],
+               "slash_commands": [{"command": "/ship", "count": 3, "sessions": 2, "last_seen": "2026-12-01"}], "warnings": ["w"]}
+        self.assertEqual(ms.table(rep).splitlines(), [
+            "s (sessions: 1, prompts: 2)", "",
+            "#  workflow         sessions  last seen  existing skill",
+            "1  デプロイ (weak)  1         -          x, y?", "", "? = only uses similar commands", "",
+            "command  runs  sessions  last seen", "/ship    3     2         2026-12-01", "", "note: w"])
+
     def test_all_projects_scope(self):
         _, out = self.run_main("--root", self.root, "--cwd", "/nowhere", "--all")
         self.assertEqual(json.loads(out)["candidates"][0]["count"], 4)

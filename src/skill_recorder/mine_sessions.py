@@ -573,6 +573,31 @@ def matching_skills(cand, cwds, skills):
     return sorted(out, key=lambda s: s["match"] != "words")  # surer matches first
 
 
+def table(report):
+    """The report as text for people: one row per workflow, then slash commands and warnings."""
+    def width(s):  # Chinese, Japanese and Korean characters take two columns, combining marks none
+        return sum(0 if unicodedata.combining(c) else 2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
+
+    def rows(head, body):
+        cells = [head] + [[str(x) for x in r] for r in body]
+        wide = [max(width(r[i]) for r in cells) for i in range(len(head))]
+        return ["  ".join(c + " " * (w - width(c)) for c, w in zip(r, wide)).rstrip() for r in cells]
+
+    since = ", last %d days" % report["since_days"] if report["since_days"] else ""
+    out = ["%s%s (sessions: %d, prompts: %d)" % (report["scope"], since, report["sessions_scanned"], report["prompts_scanned"])]
+    if report["candidates"]:
+        out += [""] + rows(["#", "workflow", "sessions", "last seen", "existing skill"], [
+            [n, c["title_guess"][:40] + (" (weak)" if c["generic"] else ""), len(c["sessions"]), c["last_seen"] or "-",
+             ", ".join(s["name"] + ("?" if s["match"] == "commands" else "") for s in c["existing_skills"][:3]) or "-"]
+            for n, c in enumerate(report["candidates"], 1)])
+        if any(s["match"] == "commands" for c in report["candidates"] for s in c["existing_skills"][:3]):
+            out += ["", "? = only uses similar commands"]
+    if report["slash_commands"]:
+        out += [""] + rows(["command", "runs", "sessions", "last seen"], [
+            [c["command"], c["count"], c["sessions"], c["last_seen"] or "-"] for c in report["slash_commands"]])
+    return "\n".join(out + [""] * bool(report["warnings"]) + ["note: " + w for w in report["warnings"]])
+
+
 def parse_since(s):
     m = re.fullmatch(r"(\d+)([dwm]?)", s.strip())
     if not m:
@@ -591,6 +616,7 @@ def main(argv=None):
     ap.add_argument("--cwd", default=os.getcwd(), help="project directory for the default scope")
     ap.add_argument("--min-count", type=int, default=3)
     ap.add_argument("--top", type=int, default=10)
+    ap.add_argument("--table", action="store_true", help="print a table for reading instead of JSON")
     ap.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD,
                     help="prompt similarity (word Jaccard, 0-1) needed to cluster; lower = looser")
     args = ap.parse_args(argv)
@@ -612,13 +638,13 @@ def main(argv=None):
         sessions += 1
         turns += [t for t in ts if not cutoff or (t["ts"] or now) >= cutoff]
 
-    report = {"scope": scope, "since_days": args.since, "sessions_scanned": sessions,
+    report = {"scope": scope, "since_days": 0 if args.session else args.since, "sessions_scanned": sessions,
               "prompts_scanned": sum(not t["command"] for t in turns), "lines_read": stats["lines"],
               "bad_lines": stats["bad_lines"], "candidates": [],
               "slash_commands": slash_commands(turns, args.min_count), "warnings": []}
     if not sessions:
         report["error"] = "no transcripts found for %s under %s (try --all or --since 0)" % (scope, args.root)
-        print(json.dumps(report, indent=2))
+        print(report["error"] if args.table else json.dumps(report, indent=2))
         return 2
     if stats["lines"] and not turns:
         report["warnings"].append("transcripts were read but no prompts were recognised: "
@@ -635,6 +661,6 @@ def main(argv=None):
     skills = installed_skills(config, {t["cwd"] for t in turns})
     for c in report["candidates"]:
         c["existing_skills"] = matching_skills(c, c.pop("_cwds"), skills)
-    print(json.dumps(report, indent=2))
+    print(table(report) if args.table else json.dumps(report, indent=2))
     return 0
 

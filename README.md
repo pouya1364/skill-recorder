@@ -31,12 +31,12 @@ Needs [uv](https://docs.astral.sh/uv/getting-started/installation/), or install
 `skill-recorder` from PyPI with pip.
 
 ```
-uvx --from skill-recorder==0.1.4 skill-recorder mine [--all] [--since 60d] [--min-count 3] [--top 10] [--session latest]
+uvx --from skill-recorder==0.1.4 skill-recorder mine [--all] [--since 60d] [--min-count 3] [--top 10] [--session latest] [--table]
 uvx --from skill-recorder==0.1.4 skill-recorder lint path/to/SKILL.md... [--json] [--min-score 80]
 ```
 
 `mine` reads `~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR/projects/`) locally
-and prints ranked candidates as JSON; it makes no network calls. Each candidate
+and prints ranked candidates as JSON, or as a table with `--table`; it makes no network calls. Each candidate
 lists `existing_skills` that may already cover it (personal, project or plugin,
 with the path). `"match": "words"` means your prompts contain the skill's name
 or a trigger phrase; `"commands"` is weaker: the skill mentions most of the same
