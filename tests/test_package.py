@@ -106,6 +106,17 @@ class DirectoryPolicyTest(unittest.TestCase):
         self.assertEqual(hits, [])
 
 
+    def test_plugin_reads_no_history_and_saves_nothing(self):
+        # Directory policy 1.G: no chat history. Earlier versions were refused for lasting changes.
+        banned = r"\.jsonl|transcripts?\b|aiTitle|lastPrompt|skills folder|projects folder|you save|save it as"
+        for d, dirs, files in os.walk(PLUGIN):
+            dirs[:] = [x for x in dirs if x not in ("results", "evals")]
+            for f in files:
+                if f.endswith((".md", ".json")):
+                    with open(os.path.join(d, f), encoding="utf-8") as fh:
+                        self.assertNotRegex(fh.read(), "(?i)" + banned, f)
+
+
 class CliTest(unittest.TestCase):
     def run_cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()

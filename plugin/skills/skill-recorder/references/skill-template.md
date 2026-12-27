@@ -1,8 +1,8 @@
 # Template for a generated skill
 
-Fill every `<...>` from the chosen candidate: the user's prompts, the
-commands Claude ran and the files it changed in those sessions. Never
-invent steps or commands that are not in the candidate: put a placeholder such as
+Fill every `<...>` from the current conversation: the user's prompts, the
+commands Claude ran and the files it changed. Never invent steps or commands
+that are not in it: put a placeholder such as
 `<build command>` in the draft, and ask the user for it below the draft.
 
 ```markdown
@@ -17,18 +17,18 @@ description: <What it does in one sentence, naming the tool/project.> Use when t
 
 ## Steps
 
-1. <First step. Exact command seen in the sessions, with the varying parts
+1. <First step. Exact command seen in the conversation, with the varying parts
    turned into placeholders:>
-   `<command seen in the sessions, e.g. the deploy script with <target>>`
+   `<command seen in the conversation, e.g. the deploy script with <target>>`
 2. <...>
 3. <How to check it worked: the command or file to look at, and what success looks like.>
 
 ## Examples
 
-Input: <real prompt from the sessions, sensitive parts replaced>
+Input: <real prompt from the conversation, sensitive parts replaced>
 Output: <what was done and the result, one or two lines>
 
-Input: <second real prompt>
+Input: <second real prompt, or a close variant>
 Output: <...>
 
 ## Out of scope
@@ -52,12 +52,12 @@ Output: <...>
 - **Leave no template text**: every `<...>` with words in it is replaced or its
   line removed. Only parameters inside commands stay, e.g. `<target>`, and
   `<build command>` until the user supplies it.
-- **Commands**: copy from the sessions, drop `cd` prefixes, replace paths,
+- **Commands**: copy from the conversation, drop `cd` prefixes, replace paths,
   versions, branch names and ids that vary between runs with `<placeholders>`.
   Never copy a sensitive value; write a `<placeholder>` instead.
-- **Examples**: two or three real prompt/result pairs. Redacted. If only one run
-  is known, vary the prompt, not the result.
-- **Failure modes**: from errors seen in the sessions when available; else one
+- **Examples**: two or three prompt/result pairs. Redacted. If only one run is known,
+  vary the prompt, not the result.
+- **Failure modes**: from errors seen in the conversation when available; else one
   line per step, "<step> fails: stop and report it". No invented fixes, retries
   or checks.
 - **Length**: body under 150 lines. Anything longer (reference tables, long

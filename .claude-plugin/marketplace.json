@@ -1,6 +1,6 @@
 {
   "name": "skill-recorder",
-  "description": "skill-recorder: turn the workflows you repeat in Claude Code into skills.",
+  "description": "skill-recorder: turn the work in your conversation into a skill draft.",
   "owner": {
     "name": "pouya1364",
     "url": "https://github.com/pouya1364"
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "skill-recorder",
-      "description": "Finds workflows you repeat in your Claude Code sessions and drafts linted skills from them.",
+      "description": "Turns the work in your current conversation into a linted skill draft.",
       "source": "./plugin",
       "category": "productivity"
     }

@@ -1,7 +1,7 @@
 {
   "name": "skill-recorder",
-  "version": "0.3.4",
-  "description": "Finds workflows you repeat in your Claude Code sessions and drafts linted skills from them, or suggests improvements to the ones you have. No code, writes no files, nothing sent to the publisher.",
+  "version": "0.4.0",
+  "description": "Turns the work in your current conversation into a linted skill draft, or suggests improvements to a skill you paste in. No code, reads no past sessions, writes no files, nothing sent to the publisher.",
   "author": {
     "name": "pouya1364",
     "url": "https://github.com/pouya1364"
@@ -11,7 +11,6 @@
   "keywords": [
     "skills",
     "workflow",
-    "transcripts",
     "automation",
     "lint"
   ],

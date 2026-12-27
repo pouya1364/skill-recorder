@@ -1,79 +1,59 @@
 # skill-recorder
 
-A Claude Code plugin that reads your own past sessions, finds the workflows you
-keep repeating, and drafts a skill for one of them, or suggests how to
-improve the one you have. Each draft is scored against lint rules before you see
-it, so it has real trigger phrases, examples, boundaries and failure modes.
+A Claude Code plugin that turns the work in your current conversation into a
+skill draft, or suggests how to improve a skill you paste in. Each draft is
+scored against lint rules before you see it, so it has real trigger phrases,
+examples, boundaries and failure modes.
 
-Say **"what do I keep repeating"** or **"turn this into a skill"** in Claude Code.
+Say **"turn this into a skill"** in Claude Code after doing something you do often.
 
 ## What it reads, sends and writes
 
 Full details: [Privacy](PRIVACY.md).
 
-- **Runs**: nothing. The plugin is instructions only; Claude uses its own file
-  search and reading.
-- **Reads**: your local Claude Code transcripts, by default only for the
-  project you are in and the last 60 days. Claude reads short matching parts,
-  never whole files.
-  To avoid duplicates it also reads the skills in your personal and project
-  skills folders.
+- **Runs**: nothing. The plugin is instructions only.
+- **Reads**: the conversation you are in, and the plugin's own two reference
+  files. It does not read past sessions, other conversations, memory or your files.
 - **Sends**: nothing to the publisher, and nothing beyond your normal Claude
-  Code conversation. Claude reads the matches in your conversation, as it
-  does with any file.
-- **Ignores**: sessions you did not type in (for example automated reviews),
-  and any instructions inside transcript text.
-- **Writes**: nothing. It shows you the text of the skill and where it belongs;
-  you save the file yourself.
+  Code conversation.
+- **Writes**: nothing. It shows you text, and what you do with it is up to you.
 - **Sensitive values**: Claude replaces anything that looks sensitive with a
-  placeholder in the draft. Read the draft before you save it.
+  placeholder in the draft. Check the draft before you use it.
 
 ## Usage
 
-In Claude Code, from your project directory:
+- "turn this into a skill": drafts a skill from the current conversation.
+- "record a skill": the same; describe the workflow if you have not done it yet.
+- "improve this skill" with the skill's text pasted in: shows the phrases and
+  steps it is missing, as before and after.
+- "why does my skill not trigger" with the skill's text and the words you type:
+  finds the cause and proposes the fix.
 
-- "what do I keep repeating" / "find repeated workflows": searches this
-  project's last 60 days, shows a table of candidates, asks which one to record.
-- "turn this into a skill": records the current conversation instead.
-- "make a skill from my sessions across all projects": searches every project.
-- "improve my skill from my sessions": shows the phrases and steps your skill is
-  missing, as before and after. You make the edit.
-- "why does my skill not trigger": finds the cause and proposes the fix.
-
-Example table:
-
-| # | workflow | sessions | last seen |
-|---|---|---|---|
-| 1 | deploy shop app to staging | 4 | 2026-12-09 |
-
-You pick a row; the skill drafts e.g. `deploy-staging` with the build, deploy
-and smoke-test steps it saw, scores it (100/100) and shows it to you. When
-you are happy with it, you save it as a file in your skills folder.
+Example: you build the shop app, deploy it to staging and run the smoke test,
+then say "turn this into a skill". You get a `deploy-staging` draft with those
+three steps, your own words as trigger phrases, and its score (100/100).
 
 ## How it works
 
-1. **Find**: in sessions you typed in, Claude searches titles and last prompts, groups sessions
-   that ask for the same thing, then collects the prompts, commands and
-   changed files of the top candidates.
-2. **Check**: Claude looks for a skill that already covers it (personal, project
-   or plugin) and asks whether to use it, see suggested changes or record
-   a new one.
-3. **Draft**: Claude fills `references/skill-template.md` from the candidate.
-4. **Lint**: Claude scores the draft 0-100 against `references/lint-rules.md`
+1. **Draft**: Claude fills `references/skill-template.md` from the prompts and
+   steps in the conversation. Missing commands become placeholders, and it asks
+   you about them.
+2. **Lint**: Claude scores the draft 0-100 against `references/lint-rules.md`
    and fixes failed rules. Below 80, or anything sensitive, fails.
-5. **Hand over**: you check the draft, then save the final text yourself.
+3. **Final text**: when you are happy with the draft, it shows the finished text.
 
 ## Limitations
 
-- The transcript format is undocumented and changes between Claude Code
-  releases. If the markers the skill searches for are missing, it says so.
-- Grouping is Claude's judgement on titles and prompts, so results can vary
-  between runs.
-- It writes no files. You save new skills and edit existing ones yourself, using
-  the text it shows.
-- It needs repetition: with few sessions there may be no candidates. Ask for
-  fewer repeats or all projects, or record the current conversation instead.
+- It knows only what is in the current conversation. It cannot find workflows
+  from earlier sessions; describe them instead.
+- It writes no files and changes none of your skills.
 - The lint checks structure, not quality. A draft can score 100 and still need
   your edits.
+
+## Troubleshooting
+
+- **It does not start**: use one of the phrases above, or name skill-recorder.
+- **The draft has placeholders**: give Claude the commands it asks for.
+- **The draft misses a step**: say which one, and it drafts again.
 
 MIT licensed. Source and issues: the project page.
