@@ -2,16 +2,16 @@
 
 Find the workflows you keep repeating in Claude Code and turn them into skills.
 
-![Demo: "what do I keep repeating" finds a repeated staging deploy, drafts deploy-staging/SKILL.md, and lints it 100/100](docs/demo.gif)
+![Demo of the command-line tool: mine finds a repeated staging deploy, and lint scores deploy-staging/SKILL.md 100/100](docs/demo.gif)
 
-<sub>Rendered from skill-recorder's real output on the synthetic test fixtures (`docs/make_demo.py`).</sub>
+<sub>The command-line tool. Rendered from its real output on the synthetic test fixtures (`docs/make_demo.py`).</sub>
 
 This repository holds two things:
 
 | Path | What | Published as |
 |---|---|---|
-| `plugin/` | The Claude Code plugin: skill, references, evals, icon. Markdown and JSON only; Claude does the searching and scoring itself, no code runs. | Claude plugin directory, and this repo's marketplace |
-| `src/skill_recorder/` | Optional command-line tool with the same ideas as code: transcript miner, SKILL.md linter, secret redaction. Stdlib only. The plugin does not use it. | PyPI: `skill-recorder` |
+| `plugin/` | The Claude Code plugin: turns the work in the current conversation into a skill draft, or suggests changes to a skill you paste in. Markdown and JSON only; it runs no code, reads no past sessions and writes no files. | Claude plugin directory, and this repo's marketplace |
+| `src/skill_recorder/` | Command-line tool that finds the workflows you repeat across past sessions, lints SKILL.md files and redacts secrets. Stdlib only. Separate from the plugin, which does not use it. | PyPI: `skill-recorder` |
 
 **Using the plugin:** see [plugin/README.md](https://github.com/pouya1364/skill-recorder/blob/main/plugin/README.md) for
 privacy and usage.
@@ -25,7 +25,10 @@ run `claude plugin marketplace add pouya1364/skill-recorder` and
 `claude plugin install skill-recorder@skill-recorder` in a terminal, then start
 a new conversation.
 
-## Command line (optional)
+## Command line
+
+To find what you keep repeating across past sessions, use this tool; the plugin
+does not read them.
 
 Needs [uv](https://docs.astral.sh/uv/getting-started/installation/), or install
 `skill-recorder` from PyPI with pip.
@@ -59,13 +62,15 @@ is behind the package version, if `plugin/` gains a file type the plugin
 directory rejects (code, `#!` files, package manifests), or if any file in
 `plugin/` has text the directory's word check flags: commands, package
 manager names, install wording, web addresses outside `plugin.json` link
-fields, names of those fields, settings, credential, hook or agent words.
+fields, names of those fields, settings, credential, hook or agent words. It
+also fails if the plugin's text goes back to reading transcripts or skills
+folders, or to telling the user to save a file.
 Run it before every commit that touches `plugin/`.
 
-Behaviour evals (`plugin/evals/`) check that the skill triggers on "what do I
-keep repeating" and "turn this into a skill", stays quiet on unrelated and
-near-miss requests, drafts a complete skill, and suggests a small change to an
-existing one. Each run uses an empty
+Behaviour evals (`plugin/evals/`) check that the skill triggers on "turn
+this into a skill", stays quiet on unrelated and near-miss requests, declines to
+search past sessions, drafts a complete skill, and suggests a small change to a
+pasted one. Each run uses an empty
 temporary home directory. They call the model and cost
 credits. The default judge is unreliable on the longer graders, so use a stronger one:
 

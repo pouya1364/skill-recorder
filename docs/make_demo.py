@@ -14,11 +14,12 @@ from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 import test_lint  # noqa: E402
 import test_mine  # noqa: E402
-from skill_recorder import lint_skill  # noqa: E402
+from skill_recorder import lint_skill, mine_sessions  # noqa: E402
 
 # --- real data -------------------------------------------------------------
 test_mine.MinerTest.setUpClass()
 cand = test_mine.MinerTest.report["candidates"][0]
+table_lines = mine_sessions.table(test_mine.MinerTest.report).splitlines()
 test_mine.MinerTest.tearDownClass()
 draft = test_lint.GOOD.replace("2. Run `./scripts/deploy.sh staging`.\n", "2. Run `./scripts/deploy.sh staging`.\n3. Run `./scripts/smoke.sh staging` and check it passes.\n")
 assert "smoke.sh" in draft
@@ -61,35 +62,25 @@ def add(text="", color=FG, bold=False):
     L.append((text, color, bold))
 
 
-prompt = "what do I keep repeating in this project?"
-for n in (8, 20, 32, len(prompt)):
-    render(L + [("> " + prompt[:n] + ("▌" if n < len(prompt) else ""), USER, True)], 120)
-add("> " + prompt, USER, True)
+def typed(cmd):
+    for n in range(8, len(cmd), 10):
+        render(L + [("$ " + cmd[:n] + "▌", USER, True)], 120)
+    add("$ " + cmd, USER, True)
+    render(L, 700)
+
+
+typed("skill-recorder mine --table")
+for ln in table_lines:
+    add("  " + (ln if len(ln) < 92 else ln[:89] + "..."), DIM if ln.startswith(("#", "|", " ")) else FG)
+render(L, 3000)
 add()
-add("● skill-recorder  mine  (this project, last 60 days)", ACC, True)
-render(L, 900)
-add()
-add("  #   title                      count  sessions  last seen", DIM)
-add("  %-3s %-26s %5d  %8d  %s" % ("1", cand["title_guess"], cand["count"], len(cand["sessions"]), cand["last_seen"]))
-add("      steps: " + " → ".join(s.split(":", 1)[-1] for s in cand["typical_tool_sequence"] if s not in ("Read", "Edit")), DIM)
-add()
-add("  Which one should I record?")
-render(L, 2200)
-add("> 1", USER, True)
-add()
-add("● drafting deploy-staging/SKILL.md", ACC, True)
-render(L, 900)
-body = [ln for ln in draft.splitlines() if ln.strip()][:10]
-for ln in body:
-    add("  " + (ln if len(ln) < 98 else ln[:95] + "..."), FG if not ln.startswith(("---", "name", "description")) else DIM)
+typed("cat deploy-staging/SKILL.md")
+for ln in [x for x in draft.splitlines() if x.strip()][:10]:
+    add("  " + (ln if len(ln) < 92 else ln[:89] + "..."), DIM if ln.startswith(("---", "name", "description")) else FG)
 render(L, 2600)
 add()
-add("● skill-recorder  lint", ACC, True)
-render(L, 700)
+typed("skill-recorder lint deploy-staging/SKILL.md")
 add("  " + lint_line, OK, True)
-render(L, 1600)
-add()
-add("  Save to ~/.claude/skills/deploy-staging/SKILL.md?  (only after you approve)")
 render(L, 3500)
 
 out = os.path.join(REPO, "docs", "demo.gif")
